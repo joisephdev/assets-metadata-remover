@@ -100,7 +100,7 @@ def format_removal_table(filename, metadata):
     
     lines = []
     lines.append(f"\n  {filename}")
-    lines.append(f"  Metadata removed:")
+    lines.append("  Metadata removed:")
     lines.append("  \u250c" + "\u2500" * (key_width + 2) + "\u252c" + "\u2500" * (val_width + 2) + "\u2510")
     lines.append(
         "  \u2502 " + "Key".ljust(key_width) + " \u2502 " + "Removed Value".ljust(val_width) + " \u2502"

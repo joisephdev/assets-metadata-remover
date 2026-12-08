@@ -10,11 +10,24 @@ build/
 dist/
 *.egg-info/
 *.egg
+.pytest_cache/
+.ruff_cache/
 
 # Virtual environments
 .venv/
 venv/
 ENV/
+
+# Node / Web
+node_modules/
+apps/web/dist/
+.vite/
+
+# Environment
+.env
+.env.*
+!.env.example
+!apps/web/.env.example
 
 # IDE
 .idea/

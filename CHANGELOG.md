@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Bug Fixes
+- `--verify` no longer reports false residual metadata on cleaned JPEGs
+- `read` and `--verify` no longer treat container/encoding tags (`EncodingProcess`, `YCbCrSubSampling`, `YCbCrPositioning`, `ExifVersion`, `ComponentsConfiguration`) as removable metadata
+- `clean` now rejects an output directory equal to the input instead of exiting successfully without doing anything
+- Video cleaning also strips the ffmpeg `encoder` tag via `-bitexact`
+- CLI now returns meaningful exit codes: `1` when files fail, `2` for invalid input or when everything is skipped due to missing tools
+
+### Other
+- Added the missing MIT `LICENSE`
+- Added a pytest suite (unit + end-to-end) and wired it into CI
+- `make test` now runs pytest
+
 ## v1.5.0 (2026-06-14)
 
 ### Features

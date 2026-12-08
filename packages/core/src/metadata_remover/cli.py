@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
-from metadata_remover.utils import IMAGE_EXTS, VIDEO_EXTS, check_tools, collect_files
-from metadata_remover.metadata import read_metadata
-from metadata_remover.formatters import format_table, format_json, format_removal_table
+from metadata_remover.cleaner import clean_image, clean_video, verify_clean
+from metadata_remover.formatters import format_removal_table, format_table
+from metadata_remover.metadata import extract_gps_location, read_metadata
+from metadata_remover.utils import check_tools, collect_files
 
 
 def parse_args():
@@ -35,77 +36,6 @@ def parse_args():
     return args
 
 
-def clean_image(src, dst):
-    if dst.exists():
-        dst.unlink()
-    cmd = ["exiftool", "-all=", "-o", str(dst), str(src)]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
-
-
-def clean_video(src, dst):
-    if dst.exists():
-        dst.unlink()
-    cmd = [
-        "ffmpeg", "-y", "-i", str(src),
-        "-map_metadata", "-1",
-        "-map_chapters", "-1",
-        "-c", "copy",
-        str(dst),
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or "ffmpeg error")
-
-
-def verify_clean(path, category, tools):
-    if category == "image":
-        if not tools["exiftool"]:
-            return None
-        cmd = ["exiftool", str(path)]
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        structural_prefixes = (
-            "exiftool version", "file name", "directory", "file size",
-            "file modification", "file access", "file inode", "file permissions",
-            "file type", "mime type", "image width", "image height",
-            "bits per sample", "color components", "compression", "orientation",
-            "x resolution", "y resolution", "resolution unit", "exif byte order",
-            "jfif version", "jfif resolution", "color space", "pixel aspect ratio",
-            "duration", "avg bitrate", "bit depth", "color type", "filter",
-            "interlace", "image size", "megapixels",
-        )
-        lines = [
-            l.strip() for l in result.stdout.splitlines()
-            if l.strip() and not l.lower().startswith(structural_prefixes)
-        ]
-        return lines
-    elif category == "video":
-        if not tools["ffmpeg"]:
-            return None
-        if not tools["ffprobe"]:
-            return None
-        cmd = ["ffprobe", "-v", "quiet", "-show_entries", "format_tags:stream_tags", str(path)]
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        structural_tags = {
-            "major_brand", "minor_version", "compatible_brands",
-            "handler_name", "vendor_id", "encoder", "language",
-        }
-        lines = []
-        for l in result.stdout.splitlines():
-            l = l.strip()
-            if not l or l.startswith("["):
-                continue
-            upper = l.upper()
-            if "TAG:" not in upper:
-                continue
-            tag_name = l.split("=", 1)[0].replace("TAG:", "").strip().lower()
-            if tag_name not in structural_tags:
-                lines.append(l)
-        return lines
-    return None
-
-
 def print_summary(stats):
     print()
     print(f"  \u2714 Images cleaned: {stats['images_cleaned']}")
@@ -130,12 +60,26 @@ def main_clean(args):
 
     if not input_path.exists():
         print(f"Error: '{args.input}' does not exist.", file=sys.stderr)
-        sys.exit(2)
+        return 2
 
     if args.output:
         output_path = Path(args.output).resolve()
     else:
         output_path = Path(str(input_path) + "_clean")
+
+    input_real = os.path.realpath(str(input_path))
+    output_real = os.path.realpath(str(output_path))
+
+    if input_real == output_real:
+        print("Error: output directory must be different from the input.", file=sys.stderr)
+        print(f"  Path: {input_real}", file=sys.stderr)
+        return 2
+
+    if input_real.startswith(output_real + os.sep):
+        print("Error: output directory cannot be a parent of input.", file=sys.stderr)
+        print(f"  Input:  {input_real}", file=sys.stderr)
+        print(f"  Output: {output_real}", file=sys.stderr)
+        return 2
 
     tools = check_tools()
 
@@ -154,15 +98,6 @@ def main_clean(args):
             print()
 
     files = collect_files(input_path)
-
-    input_real = os.path.realpath(str(input_path))
-    output_real = os.path.realpath(str(output_path))
-
-    if input_real.startswith(output_real + os.sep):
-        print(f"Error: output directory cannot be a parent of input.", file=sys.stderr)
-        print(f"  Input:  {input_real}", file=sys.stderr)
-        print(f"  Output: {output_real}", file=sys.stderr)
-        sys.exit(2)
 
     stats = {
         "images_cleaned": 0,
@@ -247,14 +182,14 @@ def main_clean(args):
                 residual = verify_clean(dst, category, tools)
                 if residual is None:
                     if args.verbose:
-                        print(f"    VERIFY: skipped (tool not available)")
+                        print("    VERIFY: skipped (tool not available)")
                 elif residual:
                     print(f"    VERIFY WARNING: residual metadata in {dst}:")
                     for line in residual:
                         print(f"      {line}")
                 else:
                     if args.verbose:
-                        print(f"    VERIFY OK: no residual metadata")
+                        print("    VERIFY OK: no residual metadata")
 
         except Exception as e:
             stats["errors"] += 1
@@ -262,13 +197,22 @@ def main_clean(args):
 
     print_summary(stats)
 
+    if stats["errors"] > 0:
+        return 1
+
+    processed = stats["images_cleaned"] + stats["videos_cleaned"]
+    if processed == 0 and stats["missing_tool"] > 0:
+        return 2
+
+    return 0
+
 
 def main_read(args):
     input_path = Path(args.input).resolve()
 
     if not input_path.exists():
         print(f"Error: '{args.input}' does not exist.", file=sys.stderr)
-        sys.exit(2)
+        return 2
 
     tools = check_tools()
 
@@ -284,22 +228,27 @@ def main_read(args):
     files = collect_files(input_path)
     json_results = [] if args.json else None
 
+    read_count = 0
+    error_count = 0
+    missing_tool = 0
+
     for src, category in files:
         if category == "unsupported":
             continue
 
         if category == "image" and not tools["exiftool"]:
+            missing_tool += 1
             continue
 
         if category == "video" and not tools["ffprobe"]:
+            missing_tool += 1
             continue
 
         try:
             metadata = read_metadata(src, category)
+            read_count += 1
 
             if args.json:
-                import json
-                from metadata_remover.metadata import extract_gps_location
                 result = {"file": str(src), "metadata": metadata}
                 gps = extract_gps_location(metadata)
                 if gps:
@@ -309,19 +258,26 @@ def main_read(args):
                 print(format_table(src, metadata))
 
         except Exception as e:
+            error_count += 1
             print(f"  ERROR: {src}: {e}", file=sys.stderr)
 
     if args.json:
-        import json
         print(json.dumps(json_results, indent=2, ensure_ascii=False))
+
+    if error_count > 0:
+        return 1
+    if read_count == 0 and missing_tool > 0:
+        return 2
+
+    return 0
 
 
 def main():
     args = parse_args()
     if args.command == "clean":
-        main_clean(args)
+        sys.exit(main_clean(args))
     elif args.command == "read":
-        main_read(args)
+        sys.exit(main_read(args))
 
 
 if __name__ == "__main__":

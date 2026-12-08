@@ -15,6 +15,11 @@ STRUCTURAL_IMAGE_KEYS = {
     "ColorSpace", "PixelAspectRatio", "Duration", "AvgBitrate",
     "BitDepth", "ColorType", "Filter", "Interlace", "ImageSize",
     "Megapixels",
+    # Container/encoding markers that survive metadata stripping and are not
+    # personal data. Without these, a cleaned file still looks "dirty".
+    "EncodingProcess", "YCbCrPositioning", "YCbCrSubSampling",
+    "ComponentsConfiguration", "ExifVersion", "FlashpixVersion",
+    "InteropIndex", "InteropVersion",
 }
 
 STRUCTURAL_VIDEO_KEYS = {
@@ -103,7 +108,7 @@ def read_image_metadata(path):
         RuntimeError: If exiftool fails
     """
     cmd = ["exiftool", "-j", str(path)]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or result.stdout.strip())
     
@@ -133,7 +138,7 @@ def read_video_metadata(path):
         "-show_format", "-show_streams",
         str(path)
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "ffprobe error")
     

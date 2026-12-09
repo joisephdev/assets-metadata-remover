@@ -73,5 +73,13 @@ networks:
   api-internal:
     driver: bridge
     internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${API_INTERNAL_SUBNET:-10.183.42.0/28}
   web-loopback:
     driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${WEB_LOOPBACK_SUBNET:-10.183.42.16/28}

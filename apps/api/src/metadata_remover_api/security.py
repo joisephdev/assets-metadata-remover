@@ -1,6 +1,7 @@
 """Rate limiting, client IP resolution and Turnstile verification."""
 
 import asyncio
+import ipaddress
 import logging
 import time
 from collections import deque
@@ -48,16 +49,23 @@ class RateLimiter:
             self._hits.pop(key, None)
 
 
+def _valid_ip(value):
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
 def client_ip(request, trust_proxy):
     """Resolve the client address, using only values written by our own proxy.
 
     Everything left of the last ``X-Forwarded-For`` entry is client-controlled.
     """
     if trust_proxy:
-        real_ip = request.headers.get("x-real-ip", "").strip()
+        real_ip = _valid_ip(request.headers.get("x-real-ip", ""))
         if real_ip:
             return real_ip
-        forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        forwarded = _valid_ip(request.headers.get("x-forwarded-for", "").split(",")[-1])
         if forwarded:
             return forwarded
     return request.client.host if request.client else "unknown"

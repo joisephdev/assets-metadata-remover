@@ -4,6 +4,8 @@ import json
 import shutil
 import subprocess
 
+from metadata_remover.utils import FFMPEG_INPUT_GUARDS
+
 
 class InvalidAsset(Exception):
     """The uploaded content does not match a supported image or video."""
@@ -69,6 +71,7 @@ def _validate_video(path, timeout):
         "ffprobe",
         "-v",
         "error",
+        *FFMPEG_INPUT_GUARDS,
         "-show_entries",
         "format=format_name",
         "-of",

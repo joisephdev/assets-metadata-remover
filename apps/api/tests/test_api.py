@@ -40,11 +40,17 @@ def test_formats_lists_supported_types():
     assert body["max_upload_mb"] == 200
 
 
-def test_healthz_reports_tools():
+def test_healthz_exposes_only_the_status():
     response = client().get("/healthz")
     assert response.status_code == 200
+    assert response.json().keys() == {"status"}
     assert response.json()["status"] in {"ok", "degraded"}
-    assert "tools" in response.json()
+
+
+def test_docs_are_off_by_default():
+    api = TestClient(create_app(Settings()))
+    assert api.get("/docs").status_code == 404
+    assert api.get("/openapi.json").status_code == 404
 
 
 def test_unsupported_extension_is_rejected():
@@ -523,3 +529,32 @@ def test_analyze_truncates_huge_values_and_removes_workdir(monkeypatch, tmp_path
     assert len(fields["Comment"]) == main.MAX_DISPLAY_VALUE_CHARS
     assert fields["Count"] == 3
     assert list(tmp_path.iterdir()) == []
+
+
+def test_client_ip_accepts_only_valid_addresses():
+    class Req:
+        def __init__(self, headers, host="10.0.0.9"):
+            self.headers = headers
+            self.client = type("C", (), {"host": host})()
+
+    from metadata_remover_api.security import client_ip
+
+    assert client_ip(Req({"x-real-ip": "203.0.113.5"}), True) == "203.0.113.5"
+    assert client_ip(Req({"x-real-ip": "2001:db8::1"}), True) == "2001:db8::1"
+    assert client_ip(Req({"x-real-ip": "1.1.1.1, evil"}), True) == "10.0.0.9"
+    assert client_ip(Req({"x-forwarded-for": "9.9.9.9, 8.8.8.8"}), True) == "8.8.8.8"
+    assert client_ip(Req({"x-real-ip": "203.0.113.5"}), False) == "10.0.0.9"
+
+
+@pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="ffmpeg is required")
+def test_video_in_an_unlisted_container_is_rejected(tmp_path):
+    sneaky = tmp_path / "sneaky.mkv"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5",
+         "-t", "1", "-c:v", "mpeg2video", "-f", "mpegts", str(sneaky)],
+        check=True,
+    )
+    response = client().post(
+        "/api/v1/clean", files={"file": ("sneaky.mkv", sneaky.read_bytes(), "video/x-matroska")}
+    )
+    assert response.status_code == 422

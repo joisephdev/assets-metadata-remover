@@ -1,4 +1,4 @@
-"""FastAPI application exposing the metadata remover over HTTP."""
+"""FastAPI application exposing Ghostfile, the metadata remover, over HTTP."""
 
 import asyncio
 import shutil
@@ -37,6 +37,7 @@ from metadata_remover_api.security import (
     client_ip,
     verify_turnstile,
 )
+from metadata_remover_api.tracker import Tracker, UsageTracker
 from metadata_remover_api.validation import InvalidAsset, validate_asset
 
 TURNSTILE_HEADER = "X-Turnstile-Token"
@@ -87,28 +88,36 @@ def _purge_stale_tempdirs(max_age_s):
             pass
 
 
-async def _sweep_forever(max_age_s):
+async def _sweep_forever(max_age_s, tracker):
     """Safety net for directories orphaned by a crash or a failed cleanup."""
     while True:
         await asyncio.sleep(SWEEP_INTERVAL_S)
         await asyncio.to_thread(_purge_stale_tempdirs, max_age_s)
+        await asyncio.to_thread(tracker.purge)
+
+
+def _note(request, **fields):
+    """Attach file details to the usage event of the current request."""
+    request.state.track.update(fields)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    tracker = Tracker(settings.tracker_db, settings.tracker_retention_days)
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
         max_age_s = _stale_age_s(settings)
         _purge_stale_tempdirs(max_age_s)
-        sweeper = asyncio.create_task(_sweep_forever(max_age_s))
+        sweeper = asyncio.create_task(_sweep_forever(max_age_s, tracker))
         try:
             yield
         finally:
             sweeper.cancel()
+            tracker.close()
 
     app = FastAPI(
-        title="Metadata Remover API",
+        title="Ghostfile API",
         description="Remove metadata from images and videos and download the result as a ZIP.",
         version=__version__,
         lifespan=_lifespan,
@@ -140,21 +149,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ],
         )
 
+    # Outermost, so it also counts requests rejected by the other middlewares.
+    app.add_middleware(UsageTracker, tracker=tracker, trust_proxy=settings.trust_proxy)
+
     app.state.settings = settings
+    app.state.tracker = tracker
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_hour)
     # Analysing is not a cleaning, so it does not eat into the cleaning quota.
     app.state.analyze_limiter = RateLimiter(settings.rate_limit_per_hour)
 
     @app.get("/healthz")
     async def healthz():
+        # Public through the proxy, so it only says whether the service can work.
         tools = check_tools()
-        ready = tools["exiftool"] and tools["ffmpeg"]
-        return {
-            "status": "ok" if ready else "degraded",
-            "version": __version__,
-            "tools": tools,
-            "turnstile": bool(settings.turnstile_secret),
-        }
+        return {"status": "ok" if tools["exiftool"] and tools["ffmpeg"] else "degraded"}
 
     @app.get("/api/v1/formats")
     async def formats():
@@ -236,11 +244,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Report the metadata a file carries, without cleaning or keeping it."""
         token = (turnstile_token or x_turnstile_token or "").strip()
         await _admit(request, app.state.analyze_limiter, token)
+        _note(request, file_name=sanitize_filename(file.filename, fallback="asset"))
         original_name, category = _classify(file)
+        _note(request, category=category)
 
         workdir = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX))
         try:
             upload_path, bytes_in = await _store_upload(file, workdir, original_name, category)
+            _note(request, bytes_in=bytes_in)
             try:
                 metadata = await asyncio.wait_for(
                     asyncio.to_thread(read_metadata, upload_path, category),
@@ -250,6 +261,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(
                     status_code=500, detail="Failed to read metadata."
                 ) from exc
+            location = extract_gps_location(metadata)
+            _note(request, fields_found=len(metadata), has_gps=int(location is not None))
             return JSONResponse(
                 {
                     "file": original_name,
@@ -260,7 +273,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         {"key": str(key), "value": _display_value(value)}
                         for key, value in metadata.items()
                     ],
-                    "location": extract_gps_location(metadata),
+                    "location": location,
                 },
                 headers={"Cache-Control": "no-store"},
             )
@@ -283,11 +296,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         token = (turnstile_token or x_turnstile_token or "").strip()
         await _admit(request, app.state.rate_limiter, token)
+        _note(request, file_name=sanitize_filename(file.filename, fallback="asset"))
         original_name, category = _classify(file)
+        _note(request, category=category)
 
         workdir = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX))
         try:
             upload_path, bytes_in = await _store_upload(file, workdir, original_name, category)
+            _note(request, bytes_in=bytes_in)
 
             # Separate directory so a name like "input.jpg" cannot hit the upload.
             cleaned_path = workdir / "output" / original_name
@@ -340,6 +356,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "verified_clean": None if residual is None else not residual,
                 "residual": residual or [],
             }
+
+            _note(
+                request,
+                bytes_out=manifest["bytes_out"],
+                fields_found=manifest["fields_removed"],
+                has_gps=int(bool(pre_metadata and extract_gps_location(pre_metadata))),
+                verified_clean=None if residual is None else int(not residual),
+            )
 
             zip_path = workdir / "result.zip"
             arcname = f"{Path(original_name).stem}-clean{Path(original_name).suffix.lower()}"

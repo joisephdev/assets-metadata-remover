@@ -1,4 +1,4 @@
-.PHONY: help install test test-core test-api lint typecheck build web-build dev-api dev-web docker-build docker-up docker-down clean publish
+.PHONY: help stats stats-csv install test test-core test-api lint typecheck build web-build dev-api dev-web docker-build docker-up docker-down clean publish
 
 PY := .venv/bin/python
 PIP := .venv/bin/pip
@@ -18,6 +18,8 @@ help:
 	@echo "  docker-build  Build API and web images"
 	@echo "  docker-up     Start the stack with docker compose"
 	@echo "  docker-down   Stop the stack"
+	@echo "  stats         Usage report from the tracker (running docker stack, DAYS=30)"
+	@echo "  stats-csv     Export tracker events as CSV to events.csv"
 	@echo "  clean         Remove build artifacts and caches"
 	@echo "  publish       Upload core to PyPI"
 
@@ -60,6 +62,12 @@ docker-up:
 docker-down:
 	docker compose down
 
+stats:
+	docker compose exec -T api python -m metadata_remover_api.stats $(if $(DAYS),--days $(DAYS),)
+
+stats-csv:
+	docker compose exec -T api python -m metadata_remover_api.stats --csv - $(if $(DAYS),--days $(DAYS),) > events.csv
+	@echo "Wrote events.csv"
 clean:
 	rm -rf dist build packages/core/dist packages/core/build packages/core/src/*.egg-info
 	rm -rf apps/web/dist node_modules apps/web/node_modules

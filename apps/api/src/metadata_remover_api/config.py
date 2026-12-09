@@ -57,7 +57,11 @@ class Settings:
     web_origin: str = field(
         default_factory=lambda: os.getenv("WEB_ORIGIN", "").strip()
     )
-    enable_docs: bool = field(default_factory=lambda: _env_bool("ENABLE_DOCS", True))
+    enable_docs: bool = field(default_factory=lambda: _env_bool("ENABLE_DOCS", False))
+    tracker_db: str = field(default_factory=lambda: os.getenv("TRACKER_DB", "").strip())
+    tracker_retention_days: int = field(
+        default_factory=lambda: _env_int("TRACKER_RETENTION_DAYS", 90)
+    )
 
     @property
     def max_upload_bytes(self):

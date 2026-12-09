@@ -5,6 +5,20 @@ export interface Formats {
   turnstile: boolean;
 }
 
+export interface MetadataField {
+  key: string;
+  value: string | number | boolean;
+}
+
+export interface Analysis {
+  file: string;
+  category: "image" | "video";
+  bytes: number;
+  count: number;
+  fields: MetadataField[];
+  location: { latitude: number; longitude: number; maps_link: string } | null;
+}
+
 export interface CleanResult {
   blob: Blob;
   filename: string;
@@ -50,16 +64,18 @@ async function readError(blob: Blob, status: number): Promise<string> {
   return `No se pudo procesar el archivo (error ${status}).`;
 }
 
-export function cleanFile(
+function postFile(
+  path: string,
   file: File,
   token: string,
+  responseType: XMLHttpRequestResponseType,
   onProgress: (ratio: number) => void,
   signal: AbortSignal,
-): Promise<CleanResult> {
+): Promise<XMLHttpRequest> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", `${API_BASE}/api/v1/clean`);
-    request.responseType = "blob";
+    request.open("POST", `${API_BASE}${path}`);
+    request.responseType = responseType;
 
     request.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
@@ -68,17 +84,11 @@ export function cleanFile(
     };
 
     request.onload = () => {
-      const blob = request.response as Blob;
       if (request.status >= 200 && request.status < 300) {
-        resolve({
-          blob,
-          filename: filenameFrom(request.getResponseHeader("Content-Disposition")),
-          fieldsRemoved: numericHeader(request.getResponseHeader("X-Fields-Removed")),
-          bytesOut: numericHeader(request.getResponseHeader("X-Bytes-Out")),
-          verified: (request.getResponseHeader("X-Verified-Clean") ?? "unknown") as CleanResult["verified"],
-        });
+        resolve(request);
       } else {
-        void readError(blob, request.status).then(reject);
+        const body = request.response instanceof Blob ? request.response : new Blob([]);
+        void readError(body, request.status).then(reject);
       }
     };
 
@@ -92,6 +102,32 @@ export function cleanFile(
     if (token) body.append("turnstile_token", token);
     request.send(body);
   });
+}
+
+export async function analyzeFile(
+  file: File,
+  token: string,
+  onProgress: (ratio: number) => void,
+  signal: AbortSignal,
+): Promise<Analysis> {
+  const request = await postFile("/api/v1/analyze", file, token, "blob", onProgress, signal);
+  return JSON.parse(await (request.response as Blob).text()) as Analysis;
+}
+
+export async function cleanFile(
+  file: File,
+  token: string,
+  onProgress: (ratio: number) => void,
+  signal: AbortSignal,
+): Promise<CleanResult> {
+  const request = await postFile("/api/v1/clean", file, token, "blob", onProgress, signal);
+  return {
+    blob: request.response as Blob,
+    filename: filenameFrom(request.getResponseHeader("Content-Disposition")),
+    fieldsRemoved: numericHeader(request.getResponseHeader("X-Fields-Removed")),
+    bytesOut: numericHeader(request.getResponseHeader("X-Bytes-Out")),
+    verified: (request.getResponseHeader("X-Verified-Clean") ?? "unknown") as CleanResult["verified"],
+  };
 }
 
 export function download(blob: Blob, filename: string): void {

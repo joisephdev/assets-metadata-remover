@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dropzone } from "./components/Dropzone";
+import { MetadataReport } from "./components/MetadataReport";
 import { TurnstileWidget } from "./components/Turnstile";
 import {
+  analyzeFile,
   cleanFile,
   download,
   fetchFormats,
+  type Analysis,
   type CleanResult,
   type Formats,
 } from "./lib/api";
 import { extensionOf, formatBytes } from "./lib/format";
 
 type Phase = "idle" | "uploading" | "processing" | "done" | "error";
+type Task = "analyze" | "clean";
 
 const FALLBACK_ACCEPT =
-  ".jpg,.jpeg,.png,.tiff,.tif,.webp,.heic,.heif,.gif,.bmp,.mp4,.mov,.mkv,.avi,.m4v,.webm,.wmv,.flv,.3gp";
+  ".jpg,.jpeg,.png,.tiff,.tif,.webp,.heic,.heif,.gif,.mp4,.mov,.mkv,.avi,.m4v,.webm,.wmv,.flv,.3gp";
 
 const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
 
@@ -25,6 +29,8 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<CleanResult | null>(null);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [task, setTask] = useState<Task>("clean");
   const [error, setError] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
 
@@ -34,7 +40,12 @@ export default function App() {
     const controller = new AbortController();
     fetchFormats(controller.signal)
       .then(setFormats)
-      .catch(() => setFormatsError(true));
+      .catch((caught) => {
+        // React StrictMode aborts the first request in development; that is not a failure.
+        if (!(caught instanceof DOMException && caught.name === "AbortError")) {
+          setFormatsError(true);
+        }
+      });
     return () => controller.abort();
   }, []);
 
@@ -47,6 +58,7 @@ export default function App() {
     (next: File) => {
       setError(null);
       setResult(null);
+      setAnalysis(null);
       setPhase("idle");
       setProgress(0);
 
@@ -72,6 +84,7 @@ export default function App() {
   const reset = () => {
     setFile(null);
     setResult(null);
+    setAnalysis(null);
     setError(null);
     setToken("");
     setProgress(0);
@@ -86,7 +99,7 @@ export default function App() {
     setProgress(0);
   };
 
-  const submit = async () => {
+  const run = async (next: Task) => {
     if (!file) return;
     if (formats?.turnstile && turnstileSiteKey && !token) {
       setError("Completa la verificación anti-bots para continuar.");
@@ -95,29 +108,33 @@ export default function App() {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    setTask(next);
     setError(null);
     setResult(null);
+    if (next === "analyze") setAnalysis(null);
     setPhase("uploading");
     setProgress(0);
 
+    const onProgress = (ratio: number) => {
+      if (ratio < 1) {
+        setPhase("uploading");
+        setProgress(ratio);
+      } else {
+        setPhase("processing");
+        setProgress(1);
+      }
+    };
+
     try {
-      const cleaned = await cleanFile(
-        file,
-        token,
-        (ratio) => {
-          if (ratio < 1) {
-            setPhase("uploading");
-            setProgress(ratio);
-          } else {
-            setPhase("processing");
-            setProgress(1);
-          }
-        },
-        controller.signal,
-      );
-      setResult(cleaned);
-      setPhase("done");
-      download(cleaned.blob, cleaned.filename);
+      if (next === "analyze") {
+        setAnalysis(await analyzeFile(file, token, onProgress, controller.signal));
+        setPhase("idle");
+      } else {
+        const cleaned = await cleanFile(file, token, onProgress, controller.signal);
+        setResult(cleaned);
+        setPhase("done");
+        download(cleaned.blob, cleaned.filename);
+      }
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") {
         setPhase("idle");
@@ -126,10 +143,11 @@ export default function App() {
       }
       setError(caught instanceof Error ? caught.message : "Algo salió mal.");
       setPhase("error");
-      setToken("");
-      setTurnstileKey((key) => key + 1);
     } finally {
       abortRef.current = null;
+      // Each Turnstile token is single use, so the next request needs a new one.
+      setToken("");
+      setTurnstileKey((key) => key + 1);
     }
   };
 
@@ -139,11 +157,20 @@ export default function App() {
   return (
     <div className="page">
       <header className="hero">
+        <img
+          className="logo"
+          src="/logo.png"
+          width="88"
+          height="88"
+          alt="Metadata Remover"
+          decoding="async"
+        />
         <div className="badge">Privacidad primero</div>
-        <h1>Quita la metadata de tus archivos</h1>
+        <h1>Descubre y quita la metadata de tus archivos</h1>
         <p className="subtitle">
-          GPS, autor, fecha, cámara y más. Sube una imagen o un video y llévate el
-          archivo limpio en un ZIP. Nada se guarda en el servidor.
+          GPS, autor, fecha, cámara y más. Sube una imagen o un video, revisa qué
+          metadata contiene y límpiala cuando quieras. Nada se guarda en el
+          servidor.
         </p>
       </header>
 
@@ -215,7 +242,11 @@ export default function App() {
                   <button
                     className="button tiny ghost"
                     type="button"
-                    onClick={() => setFile(null)}
+                    onClick={() => {
+                      setFile(null);
+                      setAnalysis(null);
+                      setError(null);
+                    }}
                     aria-label="Quitar archivo seleccionado"
                   >
                     Quitar
@@ -250,7 +281,11 @@ export default function App() {
               <div className="progress-block" aria-live="polite">
                 <div className="progress-label">
                   <span>
-                    {phase === "uploading" ? "Subiendo archivo" : "Quitando metadata"}
+                    {phase === "uploading"
+                      ? "Subiendo archivo"
+                      : task === "analyze"
+                        ? "Leyendo metadata"
+                        : "Quitando metadata"}
                   </span>
                   <span>{phase === "uploading" ? `${percent}%` : "…"}</span>
                 </div>
@@ -275,14 +310,24 @@ export default function App() {
               </p>
             )}
 
+            {analysis && !busy && <MetadataReport analysis={analysis} />}
+
             <div className="actions">
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => void run("analyze")}
+                disabled={!file || busy}
+              >
+                {busy && task === "analyze" ? "Analizando…" : "Analizar metadata"}
+              </button>
               <button
                 className="button primary"
                 type="button"
-                onClick={submit}
+                onClick={() => void run("clean")}
                 disabled={!file || busy}
               >
-                {busy ? "Procesando…" : "Quitar metadata"}
+                {busy && task === "clean" ? "Limpiando…" : "Limpiar metadata"}
               </button>
               {busy && (
                 <button className="button ghost" type="button" onClick={cancel}>

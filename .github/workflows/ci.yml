@@ -9,7 +9,8 @@ on:
 jobs:
   core:
     name: Core · Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) ya no ofrece Python 3.9, que el core aún soporta.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:

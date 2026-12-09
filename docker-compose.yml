@@ -6,7 +6,7 @@ services:
     init: true
     restart: unless-stopped
     environment:
-      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-200}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-95}
       PROCESS_TIMEOUT_S: ${PROCESS_TIMEOUT_S:-300}
       UPLOAD_TIMEOUT_S: ${UPLOAD_TIMEOUT_S:-300}
       MAX_CONCURRENT: ${MAX_CONCURRENT:-2}
@@ -15,11 +15,16 @@ services:
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       WEB_ORIGIN: ${WEB_ORIGIN:-}
       ENABLE_DOCS: ${ENABLE_DOCS:-false}
+      TRACKER_DB: /data/tracker.db
+      TRACKER_RETENTION_DAYS: ${TRACKER_RETENTION_DAYS:-90}
     read_only: true
     # /tmp es RAM: necesita al menos MAX_CONCURRENT x 2 x MAX_UPLOAD_MB (800 MB
     # por defecto) y cuenta dentro de mem_limit.
     tmpfs:
       - /tmp:size=1g,mode=1777
+    # Base de datos del tracker (SQLite). Sobrevive a reinicios y redespliegues.
+    volumes:
+      - tracker-data:/data
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -48,7 +53,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+      - "127.0.0.1:${WEB_PORT:-8431}:8431"
     read_only: true
     tmpfs:
       - /tmp:size=64m
@@ -68,6 +73,39 @@ services:
     networks:
       - api-internal
       - web-loopback
+
+  # Túnel de Cloudflare: único camino público hacia la web. No abre puertos de
+  # entrada; se activa con COMPOSE_PROFILES=cloudflare y CLOUDFLARE_TUNNEL_TOKEN.
+  # En el panel de Cloudflare, el servicio del hostname público es http://web:8431
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: ["cloudflare"]
+    command: tunnel --no-autoupdate run
+    init: true
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      web:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.5"
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - web-loopback
+
+volumes:
+  tracker-data:
 
 networks:
   # Red interna sin salida a internet para la API.

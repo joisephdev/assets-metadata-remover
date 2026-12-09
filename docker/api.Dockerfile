@@ -9,7 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     PATH="/app/.venv/bin:$PATH"
 
+# `upgrade` aplica los parches de seguridad publicados después de la imagen base.
 RUN apt-get update \
+    && apt-get -y upgrade \
     && apt-get install -y --no-install-recommends \
         libimage-exiftool-perl \
         ffmpeg \
@@ -31,8 +33,12 @@ COPY apps/api/src ./apps/api/src
 
 RUN uv sync --frozen --no-dev --package metadata-remover-api
 
+# El instalador ya no hace falta: fuera pip, setuptools y uv del Python del sistema.
+RUN pip uninstall -y uv pip setuptools wheel
+
+# /data guarda la base de datos del tracker (volumen). El resto del filesystem es de solo lectura.
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
-    && chown -R appuser:appuser /app
+    && mkdir /data && chown -R appuser:appuser /app /data
 
 USER appuser
 

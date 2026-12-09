@@ -8,9 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Features
+- The product is now called **Ghostfile** (web, API title and docs). Package, CLI and module names are unchanged
+- Internal usage tracker (SQLite): IP, country, file name/type/size and outcome per request, with a retention window and a `stats` report/CSV export
+- Cloudflare Tunnel service (`cloudflared` profile) and deployment guide; the web now listens on port 8431
 - New `POST /api/v1/analyze` endpoint and web UI step: inspect a file's metadata first, then choose to clean it
 
+### Security
+- ffmpeg/ffprobe only open local files and the supported container formats
+- nginx: security headers on every route, per-IP request and connection limits, method allow-list, hidden files blocked, tighter timeouts
+- Client IP comes from Cloudflare (`CF-Connecting-IP`) and is validated before use
+- `/healthz` no longer reveals versions or installed tools; API docs are off by default
+- Images rebuilt on current bases (nginx 1.30, patched Debian) without pip/setuptools/uv or unused nginx modules
+
 ### Bug Fixes
+- WMV files no longer report the muxer's 1970 `creation_time` placeholder as leftover metadata
 - The API rate limit can no longer be bypassed with a forged `X-Forwarded-For` header
 - Uploading a file named `input.<ext>` no longer fails with a server error
 - Cleaned images keep their `Orientation` tag, so they no longer appear rotated

@@ -1,4 +1,6 @@
-# assets-metadata-remover
+# Ghostfile
+
+> Tus archivos, sin rastro. (Repositorio: `assets-metadata-remover`.)
 
 Monorepo para **leer y eliminar metadatos** (EXIF, XMP, IPTC, GPS, etc.) de imágenes y videos: incluye el core en Python (librería + CLI), una API HTTP en FastAPI y una interfaz web en React + Vite lista para desplegar con Docker / Dokploy.
 
@@ -56,7 +58,7 @@ make build       # Wheel y sdist de metadata-remover-core
 
 ## API (`apps/api`)
 
-- `GET /healthz` — Estado del servicio y disponibilidad de `exiftool`/`ffmpeg`/`ffprobe`.
+- `GET /healthz` — Solo indica si el servicio puede trabajar (`ok` / `degraded`).
 - `GET /api/v1/formats` — Extensiones soportadas, límite de subida (`max_upload_mb`) y si Turnstile está activo.
 - `POST /api/v1/clean` — Recibe `multipart/form-data` con campo `file` (y opcionalmente `turnstile_token` o cabecera `X-Turnstile-Token`), valida el contenido real del archivo, elimina metadatos, verifica residuos y devuelve un `.zip` con el archivo limpio y `report.json`.
 - `POST /api/v1/analyze` — Mismo formulario que `clean`, pero solo **lee** la metadata y devuelve JSON (`count`, `fields[{key, value}]`, `location`). No limpia ni conserva el archivo. Usa su propio límite por hora y comparte los códigos de error de `clean`.
@@ -73,14 +75,29 @@ docker compose up -d --build
 
 **Turnstile:** además de `TURNSTILE_SECRET_KEY` y `VITE_TURNSTILE_SITE_KEY`, define `API_NETWORK_INTERNAL=false`. Por defecto la API no tiene salida a internet y no podría verificar los tokens (responde `503`). Si el stack ya estaba levantado, ejecuta `docker compose down` antes para que se recree la red. Si aun así responde `503`, comprueba que el contenedor `api` resuelva DNS: un firewall del host puede bloquear la subred por defecto (`10.183.42.0/28`). En ese caso, permite esa subred o cambia `API_INTERNAL_SUBNET` y `WEB_LOOPBACK_SUBNET`.
 
-**Memoria:** los archivos se procesan en `/tmp` (RAM). Si subes `MAX_UPLOAD_MB` o `MAX_CONCURRENT`, ajusta el tamaño de `tmpfs` (mínimo `MAX_CONCURRENT × 2 × MAX_UPLOAD_MB`) y `mem_limit` en `docker-compose.yml`, y `client_max_body_size` en `docker/nginx.conf`.
+**Memoria:** los archivos se procesan en `/tmp` (RAM). Si subes `MAX_UPLOAD_MB` o `MAX_CONCURRENT`, ajusta el tamaño de `tmpfs` (mínimo `MAX_CONCURRENT × 2 × MAX_UPLOAD_MB`) y `mem_limit` en `docker-compose.yml`, y `client_max_body_size` en `docker/nginx/upload.conf`.
 
-La app queda expuesta en `http://localhost:8080` (configurable con `WEB_PORT`). Nginx sirve el frontend estático y hace proxy de `/api/` y `/healthz` hacia el contenedor `api`, que no expone puertos al exterior y corre como usuario no-root con filesystem de solo lectura y `/tmp` en `tmpfs`.
+La app queda en `http://localhost:8431` (configurable con `WEB_PORT`, solo en `127.0.0.1`). Nginx sirve el frontend estático y hace proxy de `/api/` y `/healthz` hacia el contenedor `api`, que no expone puertos al exterior y corre como usuario no-root con filesystem de solo lectura y `/tmp` en `tmpfs`.
 
-En **Dokploy**, crea un servicio tipo *Docker Compose* apuntando a este repositorio y `docker-compose.yml`:
-1. Configura las variables de entorno del `.env.example` (especialmente `TURNSTILE_SECRET_KEY` y `VITE_TURNSTILE_SITE_KEY` si quieres captcha público).
-2. Asigna el dominio al servicio `web` (puerto interno `8080`).
-3. Nota sobre Cloudflare: si pasas el tráfico por proxy de Cloudflare en plan Free/Pro, el límite de subida de Cloudflare es 100 MB; ajusta `MAX_UPLOAD_MB=95` para que coincida.
+En **Dokploy**, crea un servicio tipo *Docker Compose* apuntando a este repositorio y `docker-compose.yml`, con las variables del `.env.example`.
+
+**Publicación con Cloudflare:** la web se expone solo mediante un túnel de Cloudflare (`COMPOSE_PROFILES=cloudflare` + `CLOUDFLARE_TUNNEL_TOKEN`), sin abrir puertos ni asignar un dominio de Dokploy. Guía paso a paso y ajustes de seguridad en [docs/DEPLOY-CLOUDFLARE.md](docs/DEPLOY-CLOUDFLARE.md).
+
+## Seguridad
+
+- **Origen cerrado:** solo `cloudflared` alcanza nginx; la API vive en una red sin salida a internet (salvo Turnstile).
+- **Contenedores:** usuario no-root, sistema de ficheros de solo lectura, sin capabilities, límites de CPU/memoria/procesos, imágenes sin vulnerabilidades altas o críticas con parche (escaneadas con Trivy).
+- **Archivos hostiles:** se valida el tipo real (no la extensión), `ffmpeg`/`ffprobe` solo abren ficheros locales de los contenedores permitidos, tope de tamaño, de tiempo y de concurrencia, y todo temporal se borra al terminar.
+- **Abuso:** límite por IP y hora en la API, límite de peticiones y de conexiones por IP en nginx, y las reglas de Cloudflare de la guía.
+- **Cabeceras:** CSP estricta, HSTS, `X-Frame-Options`, `Permissions-Policy`, COOP/CORP en todas las rutas.
+- **Datos:** el tracker interno no guarda contenido ni metadata (ver la guía) y su base de datos es privada (`0600`).
+
+## Estadísticas de uso
+
+```bash
+make stats            # informe: peticiones, IPs únicas, top IPs/países, tipos, errores, latencia
+make stats-csv        # exporta todos los eventos a events.csv
+```
 
 ## Uso como CLI (`packages/core`)
 

@@ -17,7 +17,6 @@ IMAGE_FILE_TYPES = {
     "heic",
     "heif",
     "gif",
-    "bmp",
     "avif",
 }
 

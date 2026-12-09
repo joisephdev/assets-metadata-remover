@@ -59,8 +59,9 @@ make build       # Wheel y sdist de metadata-remover-core
 - `GET /healthz` — Estado del servicio y disponibilidad de `exiftool`/`ffmpeg`/`ffprobe`.
 - `GET /api/v1/formats` — Extensiones soportadas, límite de subida (`max_upload_mb`) y si Turnstile está activo.
 - `POST /api/v1/clean` — Recibe `multipart/form-data` con campo `file` (y opcionalmente `turnstile_token` o cabecera `X-Turnstile-Token`), valida el contenido real del archivo, elimina metadatos, verifica residuos y devuelve un `.zip` con el archivo limpio y `report.json`.
+- `POST /api/v1/analyze` — Mismo formulario que `clean`, pero solo **lee** la metadata y devuelve JSON (`count`, `fields[{key, value}]`, `location`). No limpia ni conserva el archivo. Usa su propio límite por hora y comparte los códigos de error de `clean`.
   - Cabeceras de resumen: `X-Fields-Removed`, `X-Bytes-Out`, `X-Verified-Clean`.
-  - Códigos de error: `400` formato no soportado / token faltante, `403` Turnstile inválido, `413` archivo excede el límite, `422` vacío o contenido inválido, `429` rate limit, `503` ocupado o herramientas ausentes, `504` timeout.
+  - Códigos de error: `400` formato no soportado / token faltante, `403` Turnstile inválido, `413` archivo excede el límite, `422` vacío o contenido inválido, `429` rate limit, `503` ocupado o herramientas ausentes, `504` timeout, `408` subida demasiado lenta.
 
 ## Despliegue con Docker / Dokploy
 
@@ -69,6 +70,10 @@ cp .env.example .env
 # Ajusta TURNSTILE_SECRET_KEY, VITE_TURNSTILE_SITE_KEY, MAX_UPLOAD_MB, etc.
 docker compose up -d --build
 ```
+
+**Turnstile:** además de `TURNSTILE_SECRET_KEY` y `VITE_TURNSTILE_SITE_KEY`, define `API_NETWORK_INTERNAL=false`. Por defecto la API no tiene salida a internet y no podría verificar los tokens (responde `503`). Si el stack ya estaba levantado, ejecuta `docker compose down` antes para que se recree la red. Si aun así responde `503`, comprueba que el contenedor `api` resuelva DNS: un firewall del host puede bloquear la subred por defecto (`10.183.42.0/28`). En ese caso, permite esa subred o cambia `API_INTERNAL_SUBNET` y `WEB_LOOPBACK_SUBNET`.
+
+**Memoria:** los archivos se procesan en `/tmp` (RAM). Si subes `MAX_UPLOAD_MB` o `MAX_CONCURRENT`, ajusta el tamaño de `tmpfs` (mínimo `MAX_CONCURRENT × 2 × MAX_UPLOAD_MB`) y `mem_limit` en `docker-compose.yml`, y `client_max_body_size` en `docker/nginx.conf`.
 
 La app queda expuesta en `http://localhost:8080` (configurable con `WEB_PORT`). Nginx sirve el frontend estático y hace proxy de `/api/` y `/healthz` hacia el contenedor `api`, que no expone puertos al exterior y corre como usuario no-root con filesystem de solo lectura y `/tmp` en `tmpfs`.
 
@@ -92,7 +97,7 @@ assets-metadata-remover clean ~/Photos --dry-run
 ```
 
 **Formatos soportados**
-- **Imágenes:** JPG, JPEG, PNG, TIFF, TIF, WebP, HEIC, HEIF, GIF, BMP
+- **Imágenes:** JPG, JPEG, PNG, TIFF, TIF, WebP, HEIC, HEIF, GIF
 - **Videos:** MP4, MOV, MKV, AVI, M4V, WebM, WMV, FLV, 3GP
 
 **Códigos de salida de la CLI**

@@ -8,6 +8,7 @@ services:
     environment:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-200}
       PROCESS_TIMEOUT_S: ${PROCESS_TIMEOUT_S:-300}
+      UPLOAD_TIMEOUT_S: ${UPLOAD_TIMEOUT_S:-300}
       MAX_CONCURRENT: ${MAX_CONCURRENT:-2}
       RATE_LIMIT_PER_HOUR: ${RATE_LIMIT_PER_HOUR:-20}
       TRUST_PROXY: ${TRUST_PROXY:-true}
@@ -15,6 +16,8 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:-}
       ENABLE_DOCS: ${ENABLE_DOCS:-false}
     read_only: true
+    # /tmp es RAM: necesita al menos MAX_CONCURRENT x 2 x MAX_UPLOAD_MB (800 MB
+    # por defecto) y cuenta dentro de mem_limit.
     tmpfs:
       - /tmp:size=1g,mode=1777
     security_opt:
@@ -22,7 +25,7 @@ services:
     cap_drop:
       - ALL
     cpus: "2.0"
-    mem_limit: 1g
+    mem_limit: 1536m
     pids_limit: 256
     logging:
       driver: json-file
@@ -68,11 +71,10 @@ services:
 
 networks:
   # Red interna sin salida a internet para la API.
-  # Si activas Cloudflare Turnstile (TURNSTILE_SECRET_KEY), la API necesita
-  # salida HTTPS a challenges.cloudflare.com (quitar `internal: true` o añadir red egress).
+  # Cloudflare Turnstile necesita salida HTTPS: define API_NETWORK_INTERNAL=false.
   api-internal:
     driver: bridge
-    internal: true
+    internal: ${API_NETWORK_INTERNAL:-true}
     enable_ipv6: false
     ipam:
       config:

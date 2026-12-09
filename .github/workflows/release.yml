@@ -12,7 +12,14 @@ permissions:
   contents: write
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
+    needs: ci
     name: Tag, build, publish, and release
     runs-on: ubuntu-latest
     if: >-

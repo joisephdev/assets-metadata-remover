@@ -1,12 +1,19 @@
 """Rate limiting, client IP resolution and Turnstile verification."""
 
 import asyncio
+import logging
 import time
 from collections import deque
 
 import httpx
 
 MAX_TRACKED_CLIENTS = 20_000
+
+logger = logging.getLogger(__name__)
+
+
+class TurnstileUnavailable(Exception):
+    """The verification service could not be reached or gave no valid answer."""
 
 
 class RateLimiter:
@@ -42,13 +49,17 @@ class RateLimiter:
 
 
 def client_ip(request, trust_proxy):
+    """Resolve the client address, using only values written by our own proxy.
+
+    Everything left of the last ``X-Forwarded-For`` entry is client-controlled.
+    """
     if trust_proxy:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-        real_ip = request.headers.get("x-real-ip", "")
+        real_ip = request.headers.get("x-real-ip", "").strip()
         if real_ip:
-            return real_ip.strip()
+            return real_ip
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        if forwarded:
+            return forwarded
     return request.client.host if request.client else "unknown"
 
 
@@ -61,5 +72,6 @@ async def verify_turnstile(token, settings, remote_ip):
             response = await client.post(settings.turnstile_verify_url, data=data)
             response.raise_for_status()
             return bool(response.json().get("success"))
-    except Exception:
-        return False
+    except Exception as exc:
+        logger.error("Turnstile verification request failed: %s", type(exc).__name__)
+        raise TurnstileUnavailable from exc

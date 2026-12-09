@@ -37,6 +37,9 @@ class Settings:
     process_timeout_s: float = field(
         default_factory=lambda: _env_float("PROCESS_TIMEOUT_S", 300.0)
     )
+    upload_timeout_s: float = field(
+        default_factory=lambda: _env_float("UPLOAD_TIMEOUT_S", 300.0)
+    )
     max_concurrent: int = field(default_factory=lambda: _env_int("MAX_CONCURRENT", 2))
     rate_limit_per_hour: int = field(
         default_factory=lambda: _env_int("RATE_LIMIT_PER_HOUR", 20)

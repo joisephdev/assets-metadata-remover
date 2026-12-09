@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Features
+- New `POST /api/v1/analyze` endpoint and web UI step: inspect a file's metadata first, then choose to clean it
+
 ### Bug Fixes
+- The API rate limit can no longer be bypassed with a forged `X-Forwarded-For` header
+- Uploading a file named `input.<ext>` no longer fails with a server error
+- Cleaned images keep their `Orientation` tag, so they no longer appear rotated
+- Cleaned videos keep all video and audio tracks (and all subtitles in MKV/WebM)
+- Removed BMP from the supported formats: `exiftool` cannot write it
+- Turnstile can be enabled in Docker with `API_NETWORK_INTERNAL=false`; an unreachable verification service now returns `503` instead of `403`
+- The API limits concurrency before reading uploads and frees temporary files earlier, so large files stay within the container memory
+- The API no longer blocks its event loop while inspecting and packaging files
+- Releases are published only after CI passes
+- Orphaned temporary directories are now removed periodically, not only at startup
 - `--verify` no longer reports false residual metadata on cleaned JPEGs
 - `read` and `--verify` no longer treat container/encoding tags (`EncodingProcess`, `YCbCrSubSampling`, `YCbCrPositioning`, `ExifVersion`, `ComponentsConfiguration`) as removable metadata
 - `clean` now rejects an output directory equal to the input instead of exiting successfully without doing anything

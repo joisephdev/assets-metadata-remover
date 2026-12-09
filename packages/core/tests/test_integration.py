@@ -150,3 +150,84 @@ def test_clean_video_keeps_all_audio_tracks(tmp_path):
 
 def test_bmp_is_not_advertised_as_supported():
     assert category_for_suffix(".bmp") == "unsupported"
+
+
+CONTAINERS = [
+    ("mp4", "mpeg4", "64x64"), ("mov", "mpeg4", "64x64"), ("m4v", "mpeg4", "64x64"),
+    ("3gp", "h263", "176x144"), ("mkv", "mpeg4", "64x64"), ("webm", "libvpx", "64x64"),
+    ("avi", "mpeg4", "64x64"), ("wmv", "wmv2", "64x64"), ("flv", "flv", "64x64"),
+]
+
+
+@pytest.mark.parametrize(("ext", "codec", "size"), CONTAINERS)
+def test_every_supported_container_still_reads_and_cleans(tmp_path, ext, codec, size):
+    src = tmp_path / f"clip.{ext}"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc=size={size}:rate=5",
+         "-t", "1", "-c:v", codec, "-metadata", "title=Secret", str(src)],
+        check=True,
+    )
+    dst = tmp_path / f"clean.{ext}"
+
+    clean_video(src, dst)
+
+    assert dst.stat().st_size > 0
+    assert read_metadata(dst, "video") == {}
+
+
+def test_wmv_epoch_placeholder_is_not_reported_but_real_dates_are(tmp_path):
+    src = tmp_path / "dated.wmv"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5", "-t", "1",
+         "-c:v", "wmv2", "-metadata", "creation_time=2024-05-01T10:20:30Z", str(src)],
+        check=True,
+    )
+    dst = tmp_path / "clean.wmv"
+
+    assert "creation_time" in read_metadata(src, "video")
+    clean_video(src, dst)
+    assert read_metadata(dst, "video") == {}
+
+
+def test_ffmpeg_refuses_containers_outside_the_whitelist(tmp_path):
+    sneaky = tmp_path / "sneaky.mkv"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5",
+         "-t", "1", "-c:v", "mpeg2video", "-f", "mpegts", str(sneaky)],
+        check=True,
+    )
+
+    with pytest.raises(RuntimeError):
+        read_metadata(sneaky, "video")
+    with pytest.raises(RuntimeError):
+        clean_video(sneaky, tmp_path / "out.mkv")
+
+
+def test_ffmpeg_does_not_follow_playlists_to_the_network(tmp_path):
+    import http.server
+    import threading
+
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/probe"
+    playlist = tmp_path / "evil.mp4"
+    playlist.write_text(f"#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:1,\n{url}\n#EXT-X-ENDLIST\n")
+    try:
+        for call in (lambda: read_metadata(playlist, "video"), lambda: clean_video(playlist, tmp_path / "o.mp4")):
+            with pytest.raises(RuntimeError):
+                call()
+    finally:
+        server.shutdown()
+
+    assert hits == []

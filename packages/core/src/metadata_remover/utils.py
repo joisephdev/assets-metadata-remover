@@ -8,6 +8,16 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".webp", ".heic", ".heif
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".wmv", ".flv", ".3gp"}
 
 
+# Defence in depth for ffmpeg/ffprobe on untrusted uploads: only local files, and
+# only the container demuxers behind the supported video extensions. This blocks
+# playlist-style inputs (HLS, DASH, concat) that can make ffmpeg read other files
+# or fetch URLs.
+FFMPEG_INPUT_GUARDS = (
+    "-protocol_whitelist", "file",
+    "-format_whitelist", "mov,matroska,avi,asf,flv",
+)
+
+
 def category_for_suffix(suffix):
     """Map a file extension to 'image', 'video' or 'unsupported'."""
     suffix = (suffix or "").lower()

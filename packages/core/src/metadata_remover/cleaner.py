@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from metadata_remover.metadata import read_metadata
+from metadata_remover.utils import FFMPEG_INPUT_GUARDS
 
 DEFAULT_TIMEOUT_S = 300
 
@@ -36,7 +37,7 @@ def clean_video(src, dst, timeout=DEFAULT_TIMEOUT_S):
     if dst.suffix.lower() in {".mkv", ".webm"}:
         maps += ["-map", "0:s?"]
     cmd = [
-        "ffmpeg", "-nostdin", "-y", "-i", str(src),
+        "ffmpeg", "-nostdin", "-y", *FFMPEG_INPUT_GUARDS, "-i", str(src),
         *maps,
         "-map_metadata", "-1",
         "-map_chapters", "-1",

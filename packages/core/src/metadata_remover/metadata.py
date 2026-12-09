@@ -5,6 +5,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from metadata_remover.utils import FFMPEG_INPUT_GUARDS
+
 STRUCTURAL_IMAGE_KEYS = {
     "SourceFile", "ExifToolVersion", "FileName", "Directory", "FileSize",
     "FileModifyDate", "FileAccessDate", "FileInodeChangeDate",
@@ -29,6 +31,17 @@ STRUCTURAL_VIDEO_KEYS = {
     "format_long_name", "start_time", "duration", "size",
     "bit_rate", "probe_score",
 }
+
+
+# The ASF/WMV muxer always writes a creation_time, using the Unix epoch when no
+# real date is known. That is a placeholder, not information about the author.
+EPOCH_PLACEHOLDER = "1970-01-01T00:00:00"
+
+
+def _is_video_metadata(key, value):
+    if key.lower() in STRUCTURAL_VIDEO_KEYS:
+        return False
+    return not (key.lower() == "creation_time" and str(value).startswith(EPOCH_PLACEHOLDER))
 
 
 def parse_gps_coordinate(coord_str, ref):
@@ -134,6 +147,7 @@ def read_video_metadata(path):
     """
     cmd = [
         "ffprobe", "-v", "quiet",
+        *FFMPEG_INPUT_GUARDS,
         "-print_format", "json",
         "-show_format", "-show_streams",
         str(path)
@@ -147,13 +161,13 @@ def read_video_metadata(path):
     
     if "format" in data and "tags" in data["format"]:
         for k, v in data["format"]["tags"].items():
-            if k.lower() not in STRUCTURAL_VIDEO_KEYS:
+            if _is_video_metadata(k, v):
                 metadata[k] = v
     
     for stream in data.get("streams", []):
         if "tags" in stream:
             for k, v in stream["tags"].items():
-                if k.lower() not in STRUCTURAL_VIDEO_KEYS:
+                if _is_video_metadata(k, v):
                     key = f"{k} (stream {stream.get('index', '?')})"
                     metadata[key] = v
     

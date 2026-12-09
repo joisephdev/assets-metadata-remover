@@ -518,6 +518,17 @@ code {
   display: block;
   width: 88px;
   height: 88px;
-  margin: 0 auto 0.9rem;
+  margin: 0 auto 0.5rem;
   filter: drop-shadow(0 10px 22px rgba(79, 70, 229, 0.35));
+}
+
+.brand {
+  margin: 0 0 0.9rem;
+  font-size: 1.35rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, #22b8ff, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }

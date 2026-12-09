@@ -162,15 +162,16 @@ export default function App() {
           src="/logo.png"
           width="88"
           height="88"
-          alt="Metadata Remover"
+          alt=""
           decoding="async"
         />
+        <p className="brand">Ghostfile</p>
         <div className="badge">Privacidad primero</div>
         <h1>Descubre y quita la metadata de tus archivos</h1>
         <p className="subtitle">
           GPS, autor, fecha, cámara y más. Sube una imagen o un video, revisa qué
-          metadata contiene y límpiala cuando quieras. Nada se guarda en el
-          servidor.
+          metadata contiene y límpiala cuando quieras. No guardamos tus
+          archivos.
         </p>
       </header>
 
@@ -341,8 +342,9 @@ export default function App() {
 
       <footer className="footer">
         <p>
-          El archivo se procesa en el servidor y se borra inmediatamente después de
-          enviarlo. No se guardan copias ni se comparte nada con terceros.
+          Tu archivo se procesa en el servidor y se borra al terminar: no
+          guardamos su contenido ni su metadata. Para medir el uso y evitar abusos
+          registramos tu IP, el nombre y el tamaño del archivo durante 90 días.
         </p>
       </footer>
     </div>

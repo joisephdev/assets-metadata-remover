@@ -9,11 +9,17 @@ DEFAULT_TIMEOUT_S = 300
 
 
 def clean_image(src, dst, timeout=DEFAULT_TIMEOUT_S):
-    """Strip all metadata from an image into ``dst`` using exiftool."""
+    """Strip metadata from an image into ``dst`` using exiftool.
+
+    ``Orientation`` is kept so that rotated photos still display upright.
+    """
     dst = Path(dst)
     if dst.exists():
         dst.unlink()
-    cmd = ["exiftool", "-all=", "-o", str(dst), str(src)]
+    cmd = [
+        "exiftool", "-all=", "-tagsfromfile", "@", "-Orientation",
+        "-o", str(dst), str(src),
+    ]
     result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=timeout)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or result.stdout.strip())
@@ -24,8 +30,14 @@ def clean_video(src, dst, timeout=DEFAULT_TIMEOUT_S):
     dst = Path(dst)
     if dst.exists():
         dst.unlink()
+    # Keep every video and audio track. Data tracks stay out because they can
+    # carry GPS telemetry, and so can MP4/MOV subtitle tracks (e.g. drones).
+    maps = ["-map", "0:V?", "-map", "0:a?"]
+    if dst.suffix.lower() in {".mkv", ".webm"}:
+        maps += ["-map", "0:s?"]
     cmd = [
         "ffmpeg", "-nostdin", "-y", "-i", str(src),
+        *maps,
         "-map_metadata", "-1",
         "-map_chapters", "-1",
         "-fflags", "+bitexact",

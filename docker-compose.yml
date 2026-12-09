@@ -76,11 +76,11 @@ services:
 
   # Túnel de Cloudflare: único camino público hacia la web. No abre puertos de
   # entrada; se activa con COMPOSE_PROFILES=cloudflare y CLOUDFLARE_TUNNEL_TOKEN.
-  # En el panel de Cloudflare, el servicio del hostname público es http://web:8431
+  # El destino (http://web:8431) va en el comando, no hace falta configurarlo en el panel.
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0
     profiles: ["cloudflare"]
-    command: tunnel --no-autoupdate run
+    command: tunnel --no-autoupdate run --url http://web:8431
     init: true
     restart: unless-stopped
     environment:

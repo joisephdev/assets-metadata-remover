@@ -83,6 +83,10 @@ services:
     command: tunnel --no-autoupdate run --url http://web:8431
     init: true
     restart: unless-stopped
+    # Resolvers explícitos: el DNS por defecto del daemon no es alcanzable desde redes custom en algunos hosts.
+    dns:
+      - 1.1.1.1
+      - 1.0.0.1
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:

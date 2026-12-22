@@ -8,11 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Features
-- New `ghostfile` npm CLI (`packages/cli`): local `read`/`clean` with JSON output and a skill for AI agents; downloads a checksum-pinned ffmpeg for videos when the system has none. Not published yet
+- New `ghostfile` npm CLI (`packages/cli`): local `read`/`clean` with JSON output (including the list of removed fields) and a skill for AI agents; downloads a checksum-pinned ffmpeg for videos when the system has none. Not published yet
+- **Breaking:** the Python CLI (`assets-metadata-remover`) was removed; use the `ghostfile` npm CLI. `metadata-remover-core` is now a library only, without `cli`, `formatters` or `collect_files`
 - Clean several files at once from the web UI (up to 20), downloaded together as a ZIP built in the browser
 - **Breaking:** `POST /api/v1/clean` now returns the cleaned file itself instead of a ZIP with `report.json`; the figures stay in the `X-*` headers
 - Local file preview, a plain-language summary of what a file reveals (where, when, with what, who) and one-click cleaning shortcuts
-- The product is now called **Ghostfile** (web, API title and docs). Package, CLI and module names are unchanged
+- The product is now called **Ghostfile** (web, API title and docs). Package and module names are unchanged
 - Internal usage tracker (SQLite): IP, country, file name/type/size and outcome per request, with a retention window and a `stats` report/CSV export
 - Cloudflare Tunnel service (`cloudflared` profile) and deployment guide; the web now listens on port 8431
 - New `POST /api/v1/analyze` endpoint and web UI step: inspect a file's metadata first, then choose to clean it

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "metadata-remover-core"
 version = "1.5.0"
-description = "Core library and CLI to remove metadata from images and videos recursively"
+description = "Library to read and remove metadata from images and videos"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -16,7 +16,6 @@ authors = [
 keywords = ["metadata", "exif", "privacy", "images", "videos"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
@@ -29,9 +28,6 @@ classifiers = [
     "Topic :: Multimedia :: Video",
     "Topic :: Security",
 ]
-
-[project.scripts]
-assets-metadata-remover = "metadata_remover.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]

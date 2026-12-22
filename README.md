@@ -2,15 +2,16 @@
 
 > Tus archivos, sin rastro. (Repositorio: `assets-metadata-remover`.)
 
-Monorepo para **leer y eliminar metadatos** (EXIF, XMP, IPTC, GPS, etc.) de imágenes y videos: incluye el core en Python (librería + CLI), una API HTTP en FastAPI y una interfaz web en React + Vite lista para desplegar con Docker / Dokploy.
+Monorepo para **leer y eliminar metadatos** (EXIF, XMP, IPTC, GPS, etc.) de imágenes y videos: incluye el core en Python, una API HTTP en FastAPI, un CLI en npm (`ghostfile`) y una interfaz web en React + Vite lista para desplegar con Docker / Dokploy.
 
 ## Estructura del monorepo
 
 ```
 assets-metadata-remover/
-├── packages/core/        # metadata-remover-core (librería Python + CLI)
+├── packages/core/        # metadata-remover-core (librería Python)
 ├── apps/api/             # metadata-remover-api (FastAPI, límites, rate limit, Turnstile)
 ├── apps/web/             # metadata-remover-web (React + Vite + TypeScript)
+├── packages/cli/         # ghostfile (CLI en npm, para personas y agentes)
 ├── docker/               # Dockerfiles y nginx.conf
 ├── docker-compose.yml    # Stack completo (web + api) para local o Dokploy
 ├── pyproject.toml        # Workspace de uv (core + api)
@@ -99,19 +100,19 @@ make stats            # informe: peticiones, IPs únicas, top IPs/países, tipos
 make stats-csv        # exporta todos los eventos a events.csv
 ```
 
-## Uso como CLI (`packages/core`)
+## Uso como CLI (`packages/cli`)
 
-El paquete `metadata-remover-core` expone el comando `assets-metadata-remover` (los archivos originales nunca se modifican):
+`ghostfile` corre en tu máquina: no sube archivos ni usa la API, y nunca modifica los originales. Requiere Node 18.11+. Aún no está publicado en npm; desde el repositorio:
 
 ```bash
-# Leer metadata (tabla o JSON)
-assets-metadata-remover read ~/photo.jpg
-assets-metadata-remover read ~/Photos --json
+cd packages/cli && npm ci
 
-# Limpiar una carpeta o archivo
-assets-metadata-remover clean ~/Photos -o ~/Photos_clean --report --verify
-assets-metadata-remover clean ~/Photos --dry-run
+node bin/ghostfile.js read ~/photo.jpg
+node bin/ghostfile.js clean ~/Photos --json
+node bin/ghostfile.js clean photo.jpg --keep author,description
 ```
+
+Más detalles, incluido el skill para agentes, en [packages/cli/README.md](packages/cli/README.md).
 
 **Formatos soportados**
 - **Imágenes:** JPG, JPEG, PNG, TIFF, TIF, WebP, HEIC, HEIF, GIF
@@ -119,8 +120,8 @@ assets-metadata-remover clean ~/Photos --dry-run
 
 **Códigos de salida de la CLI**
 - `0`: éxito
-- `1`: uno o más archivos fallaron al procesarse
-- `2`: entrada inválida, ruta de salida insegura o herramientas requeridas ausentes
+- `1`: algún archivo falló o conservó metadata
+- `2`: no se hizo nada (argumentos inválidos, ruta insegura o herramientas ausentes)
 
 ## Licencia
 

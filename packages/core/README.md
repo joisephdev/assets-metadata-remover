@@ -1,15 +1,17 @@
 # metadata-remover-core
 
-Core library and CLI for reading and removing metadata from images and videos.
+Python library that reads and removes metadata from images and videos. It powers
+the Ghostfile API. For a command line tool, use the `ghostfile` npm package
+(`packages/cli`).
 
-This package is used by the monorepo's API and can also be installed on its own.
+```python
+from metadata_remover.cleaner import clean_asset
+from metadata_remover.metadata import read_metadata
 
-```bash
-pip install metadata-remover-core
-assets-metadata-remover read ./photos
-assets-metadata-remover clean ./photos --report --verify
+read_metadata("photo.jpg", "image")
+clean_asset("photo.jpg", "photo-clean.jpg", "image")
 ```
 
 Requires `exiftool` (images) and `ffmpeg`/`ffprobe` (videos) on the system.
 
-See the repository README for the full documentation, API and web app.
+See the repository README for the API and web app.

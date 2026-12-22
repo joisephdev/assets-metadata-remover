@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { ExposureSummary } from "./ExposureSummary";
 import type { Analysis, MetadataGroup } from "../lib/api";
+import { PRESETS, type Preset } from "../lib/presets";
 
 export const GROUP_LABELS: Record<MetadataGroup, string> = {
   location: "Ubicación",
@@ -16,7 +18,7 @@ interface MetadataReportProps {
   analysis: Analysis;
   selected: ReadonlySet<MetadataGroup>;
   onToggle: (group: MetadataGroup) => void;
-  onSetAll: (checked: boolean) => void;
+  onSelect: (groups: MetadataGroup[]) => void;
   disabled?: boolean;
 }
 
@@ -75,42 +77,13 @@ function GroupRow({ group, fields, checked, disabled, defaultOpen, onToggle }: G
   );
 }
 
-function LocationCard({ latitude, longitude }: { latitude: number; longitude: number }) {
-  const [copied, setCopied] = useState(false);
-  const point = `${latitude},${longitude}`;
-  // Plain links: nothing is sent to a map provider until the user clicks one.
-  const google = `https://www.google.com/maps/search/?api=1&query=${point}`;
-  const apple = `https://maps.apple.com/?ll=${point}&q=${point}`;
-
-  const copy = () => {
-    void navigator.clipboard?.writeText(`${latitude}, ${longitude}`).then(() => setCopied(true));
-  };
-
-  return (
-    <div className="location">
-      <p className="location-title">Este archivo revela dónde se tomó</p>
-      <p className="location-point">
-        {latitude.toFixed(5)}, {longitude.toFixed(5)}
-      </p>
-      <div className="location-actions">
-        <a className="button ghost small" href={google} target="_blank" rel="noopener noreferrer">
-          Google Maps
-        </a>
-        <a className="button ghost small" href={apple} target="_blank" rel="noopener noreferrer">
-          Apple Maps
-        </a>
-        <button className="button ghost small" type="button" onClick={copy}>
-          {copied ? "Copiado" : "Copiar"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function MetadataReport({ analysis, selected, onToggle, onSetAll, disabled }: MetadataReportProps) {
-  const { count, fields, location, groups } = analysis;
+export function MetadataReport({ analysis, selected, onToggle, onSelect, disabled }: MetadataReportProps) {
+  const { count, fields, groups } = analysis;
   const present = groups.filter((group) => fields.some((field) => field.group === group));
   const chosen = fields.filter((field) => selected.has(field.group)).length;
+  const groupsFor = (preset: Preset) => present.filter((group) => !preset.keeps.includes(group));
+  const isActive = (target: MetadataGroup[]) =>
+    target.length === selected.size && target.every((group) => selected.has(group));
   // A long report starts folded, except the part that matters most.
   const openByDefault = (group: MetadataGroup) => count <= 12 || group === "location";
 
@@ -129,25 +102,34 @@ export function MetadataReport({ analysis, selected, onToggle, onSetAll, disable
               : "Marca lo que quieres quitar. Lo demás se conserva."}
           </p>
         </div>
-        {count > 0 && (
-          <div className="toolbar">
-            <button className="link-button" type="button" disabled={disabled} onClick={() => onSetAll(true)}>
-              Marcar todo
-            </button>
-            <button className="link-button" type="button" disabled={disabled} onClick={() => onSetAll(false)}>
-              Ninguno
-            </button>
-          </div>
-        )}
       </header>
 
-      {location && (
-        <LocationCard
-          key={`${location.latitude},${location.longitude}`}
-          latitude={location.latitude}
-          longitude={location.longitude}
-        />
+      {count > 0 && (
+        <div className="presets" role="group" aria-label="Atajos de limpieza">
+          {PRESETS.map((preset) => {
+            const target = groupsFor(preset);
+            return (
+              <button
+                key={preset.name}
+                className="preset"
+                type="button"
+                title={preset.hint}
+                aria-pressed={isActive(target)}
+                disabled={disabled}
+                onClick={() => onSelect(target)}
+              >
+                {preset.name}
+              </button>
+            );
+          })}
+          <button className="link-button" type="button" disabled={disabled} onClick={() => onSelect([])}>
+            Ninguno
+          </button>
+        </div>
       )}
+
+      <div className="report-scroll">
+        <ExposureSummary analysis={analysis} selected={selected} />
 
       <ul className="groups">
         {present.map((group) => (
@@ -162,6 +144,7 @@ export function MetadataReport({ analysis, selected, onToggle, onSetAll, disable
           />
         ))}
       </ul>
+      </div>
 
       {count > 0 && (
         <footer className="report-foot" aria-live="polite">

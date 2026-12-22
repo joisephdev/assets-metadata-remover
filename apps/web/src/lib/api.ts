@@ -49,12 +49,23 @@ export async function fetchFormats(signal?: AbortSignal): Promise<Formats> {
   return (await response.json()) as Formats;
 }
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    /** Seconds, when the server says how long to wait. */
+    readonly retryAfter: number | null,
+  ) {
+    super(message);
+  }
+}
+
 function filenameFrom(header: string | null): string {
-  if (!header) return "resultado-clean.zip";
+  if (!header) return "archivo-clean";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
   if (encoded) return decodeURIComponent(encoded[1]);
   const plain = /filename="?([^";]+)"?/i.exec(header);
-  return plain ? plain[1] : "resultado-clean.zip";
+  return plain ? plain[1] : "archivo-clean";
 }
 
 function numericHeader(value: string | null): number | null {
@@ -101,7 +112,10 @@ function postFile(
         resolve(request);
       } else {
         const body = request.response instanceof Blob ? request.response : new Blob([]);
-        void readError(body, request.status).then(reject);
+        const retryAfter = numericHeader(request.getResponseHeader("Retry-After"));
+        void readError(body, request.status).then((message) =>
+          reject(new ApiError(message, request.status, retryAfter)),
+        );
       }
     };
 

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Features
+- Clean several files at once from the web UI (up to 20), downloaded together as a ZIP built in the browser
+- **Breaking:** `POST /api/v1/clean` now returns the cleaned file itself instead of a ZIP with `report.json`; the figures stay in the `X-*` headers
+- Local file preview, a plain-language summary of what a file reveals (where, when, with what, who) and one-click cleaning shortcuts
 - The product is now called **Ghostfile** (web, API title and docs). Package, CLI and module names are unchanged
 - Internal usage tracker (SQLite): IP, country, file name/type/size and outcome per request, with a retention window and a `stats` report/CSV export
 - Cloudflare Tunnel service (`cloudflared` profile) and deployment guide; the web now listens on port 8431

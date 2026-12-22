@@ -4,16 +4,17 @@ interface DropzoneProps {
   accept: string;
   disabled?: boolean;
   compact?: boolean;
-  onSelect: (file: File) => void;
+  multiple?: boolean;
+  onSelect: (files: File[]) => void;
 }
 
-export function Dropzone({ accept, disabled = false, compact = false, onSelect }: DropzoneProps) {
+export function Dropzone({ accept, disabled = false, compact = false, multiple = false, onSelect }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
   const handleFiles = (files: FileList | null) => {
-    const file = files?.[0];
-    if (file) onSelect(file);
+    const chosen = Array.from(files ?? []).slice(0, multiple ? undefined : 1);
+    if (chosen.length > 0) onSelect(chosen);
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -47,12 +48,13 @@ export function Dropzone({ accept, disabled = false, compact = false, onSelect }
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
-      aria-label="Seleccionar un archivo para limpiar"
+      aria-label="Seleccionar archivos para limpiar"
     >
       <input
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={multiple}
         onChange={onChange}
         disabled={disabled}
         hidden
@@ -66,12 +68,12 @@ export function Dropzone({ accept, disabled = false, compact = false, onSelect }
       </span>
       <p className="dropzone-title">
         {dragging
-          ? "Suelta el archivo aquí"
+          ? "Suelta aquí"
           : compact
-            ? "Cambiar archivo"
-            : "Arrastra tu archivo o haz clic para elegirlo"}
+            ? "Cambiar archivos"
+            : "Arrastra tus archivos o haz clic para elegirlos"}
       </p>
-      {!compact && <p className="dropzone-hint">Imágenes y videos · un archivo a la vez</p>}
+      {!compact && <p className="dropzone-hint">Imágenes y videos · uno o varios</p>}
     </div>
   );
 }

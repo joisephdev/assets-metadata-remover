@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BatchList } from "./components/BatchList";
 import { Dropzone } from "./components/Dropzone";
+import { FilePreview } from "./components/FilePreview";
 import { MetadataReport } from "./components/MetadataReport";
 import { TurnstileWidget } from "./components/Turnstile";
 import {
@@ -13,6 +15,8 @@ import {
   type MetadataGroup,
 } from "./lib/api";
 import { extensionOf, formatBytes } from "./lib/format";
+import { PRESETS, removeListFor } from "./lib/presets";
+import { MAX_BATCH, useBatch, type BatchItem } from "./lib/useBatch";
 
 type Phase = "idle" | "uploading" | "processing" | "done" | "error";
 type Task = "analyze" | "clean";
@@ -38,6 +42,8 @@ export default function App() {
   const [turnstileKey, setTurnstileKey] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const batch = useBatch();
+  const [batchPreset, setBatchPreset] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,32 +63,49 @@ export default function App() {
     ? [...formats.images, ...formats.videos].join(",")
     : FALLBACK_ACCEPT;
 
-  const selectFile = useCallback(
-    (next: File) => {
-      setError(null);
-      setResult(null);
-      setAnalysis(null);
-      setPhase("idle");
-      setProgress(0);
-
-      const allowed = formats
-        ? new Set([...formats.images, ...formats.videos])
-        : null;
+  const rejection = useCallback(
+    (next: File): string | null => {
+      const allowed = formats ? new Set([...formats.images, ...formats.videos]) : null;
       const extension = extensionOf(next.name);
       if (allowed && !allowed.has(extension)) {
-        setFile(null);
-        setError(`Formato no admitido (${extension || "sin extensión"}).`);
-        return;
+        return `Formato no admitido (${extension || "sin extensión"}).`;
       }
       if (next.size > maxBytes) {
-        setFile(null);
-        setError(`El archivo supera el límite de ${formats?.max_upload_mb ?? 200} MB.`);
-        return;
+        return `El archivo supera el límite de ${formats?.max_upload_mb ?? 200} MB.`;
       }
-      setFile(next);
+      return null;
     },
     [formats, maxBytes],
   );
+
+  const selectFiles = (chosen: File[]) => {
+    setError(null);
+    setResult(null);
+    setAnalysis(null);
+    setPhase("idle");
+    setProgress(0);
+
+    if (chosen.length === 1) {
+      const problem = rejection(chosen[0]);
+      batch.load([]);
+      setFile(problem ? null : chosen[0]);
+      setError(problem);
+      return;
+    }
+
+    setFile(null);
+    if (chosen.length > MAX_BATCH) {
+      setError(`Se admiten ${MAX_BATCH} archivos por lote. Tomamos los primeros ${MAX_BATCH}.`);
+    }
+    batch.load(
+      chosen.slice(0, MAX_BATCH).map((next, id): BatchItem => {
+        const problem = rejection(next);
+        return problem
+          ? { id, file: next, status: "error", error: problem, rejected: true }
+          : { id, file: next, status: "pending" };
+      }),
+    );
+  };
 
   const toggleGroup = (group: MetadataGroup) =>
     setSelected((current) => {
@@ -91,10 +114,10 @@ export default function App() {
       return next;
     });
 
-  const setAllGroups = (checked: boolean) =>
-    setSelected(checked ? new Set(analysis?.fields.map((field) => field.group)) : new Set());
+  const selectGroups = (groups: MetadataGroup[]) => setSelected(new Set(groups));
 
   const reset = () => {
+    batch.load([]);
     setFile(null);
     setResult(null);
     setAnalysis(null);
@@ -177,7 +200,13 @@ export default function App() {
   const busy = phase === "uploading" || phase === "processing";
   const percent = Math.round(progress * 100);
 
-  const hasResults = analysis !== null || (phase === "done" && result !== null);
+  const inBatch = batch.items.length > 0;
+  const hasResults = inBatch || analysis !== null || (phase === "done" && result !== null);
+  const queued = batch.items.filter((item) => !item.rejected && item.status !== "done").length;
+  const cleanedCount = batch.items.filter((item) => item.status === "done").length;
+  const batchBytes = batch.items.reduce((total, item) => total + item.file.size, 0);
+  // Bot verification tokens are single use, so batches need it to be off.
+  const allowBatch = !(formats?.turnstile && turnstileSiteKey);
   const finished = phase === "done" && result !== null;
 
   return (
@@ -201,7 +230,13 @@ export default function App() {
           </div>
 
           {!finished && (
-            <Dropzone accept={accept} disabled={busy} compact={file !== null} onSelect={selectFile} />
+            <Dropzone
+              accept={accept}
+              disabled={busy || batch.running}
+              compact={file !== null || inBatch}
+              multiple={allowBatch}
+              onSelect={selectFiles}
+            />
           )}
 
           {file && (
@@ -229,7 +264,45 @@ export default function App() {
             </div>
           )}
 
-          {!file && formats && (
+          {file && <FilePreview file={file} />}
+
+          {inBatch && (
+            <>
+              <div className="file-row">
+                <div className="file-meta">
+                  <span className="file-name">{batch.items.length} archivos</span>
+                  <span className="file-size">{formatBytes(batchBytes)}</span>
+                </div>
+                {!batch.running && (
+                  <button className="button tiny ghost" type="button" onClick={reset}>
+                    Quitar
+                  </button>
+                )}
+              </div>
+              <div className="presets" role="group" aria-label="Qué quitar de todos">
+                {PRESETS.map((preset, index) => (
+                  <button
+                    key={preset.name}
+                    className="preset"
+                    type="button"
+                    title={preset.hint}
+                    aria-pressed={batchPreset === index}
+                    disabled={batch.running}
+                    onClick={() => {
+                      if (index === batchPreset) return;
+                      setBatchPreset(index);
+                      batch.invalidate();
+                    }}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+              <p className="formats">{PRESETS[batchPreset].hint}</p>
+            </>
+          )}
+
+          {!file && !inBatch && formats && (
             <p className="formats">
               <strong>{formats.images.length + formats.videos.length} formatos</strong> · hasta{" "}
               <strong>{formats.max_upload_mb} MB</strong>
@@ -280,14 +353,48 @@ export default function App() {
           )}
 
           <div className="actions">
-            {finished && result ? (
+            {inBatch ? (
+              <>
+                {queued > 0 && (
+                  <button
+                    className="button primary"
+                    type="button"
+                    disabled={batch.running}
+                    onClick={() => void batch.run(removeListFor(PRESETS[batchPreset]))}
+                  >
+                    {batch.running
+                      ? "Limpiando…"
+                      : `Limpiar ${queued} ${queued === 1 ? "archivo" : "archivos"}`}
+                  </button>
+                )}
+                {!batch.running && cleanedCount > 0 && (
+                  <button
+                    className={`button ${queued > 0 ? "secondary" : "primary"}`}
+                    type="button"
+                    disabled={batch.zipping}
+                    onClick={() => void batch.downloadAll()}
+                  >
+                    {batch.zipping
+                      ? "Preparando…"
+                      : cleanedCount === 1
+                        ? "Descargar archivo"
+                        : "Descargar ZIP"}
+                  </button>
+                )}
+                {batch.running && (
+                  <button className="button ghost" type="button" onClick={batch.cancel}>
+                    Cancelar
+                  </button>
+                )}
+              </>
+            ) : finished && result ? (
               <>
                 <button
                   className="button primary"
                   type="button"
                   onClick={() => download(result.blob, result.filename)}
                 >
-                  Descargar ZIP
+                  Descargar archivo
                 </button>
                 <button className="button ghost" type="button" onClick={reset}>
                   Procesar otro archivo
@@ -332,7 +439,9 @@ export default function App() {
         </section>
 
         <section className="panel panel-results" aria-label="Resultados" aria-hidden={!hasResults}>
-          {finished && result ? (
+          {inBatch ? (
+            <BatchList items={batch.items} running={batch.running} onRemove={batch.remove} />
+          ) : finished && result ? (
             <div className="result" aria-live="polite">
               <div className="result-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -376,7 +485,7 @@ export default function App() {
                 analysis={analysis}
                 selected={selected}
                 onToggle={toggleGroup}
-                onSetAll={setAllGroups}
+                onSelect={selectGroups}
                 disabled={busy}
               />
             )

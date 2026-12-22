@@ -39,8 +39,8 @@ def stub_processing(monkeypatch, metadata=None):
     metadata = metadata if metadata is not None else {"Artist": "Joiseph", "Secret": "do-not-store"}
     monkeypatch.setattr(main, "validate_asset", lambda path, category: None)
     monkeypatch.setattr(main, "read_metadata", lambda path, category: metadata)
-    monkeypatch.setattr(main, "clean_asset", lambda src, dst, category, timeout: dst.write_bytes(b"c"))
-    monkeypatch.setattr(main, "verify_clean", lambda path, category, tools: [])
+    monkeypatch.setattr(main, "clean_asset", lambda src, dst, category, timeout, remove=None: dst.write_bytes(b"c"))
+    monkeypatch.setattr(main, "verify_clean", lambda path, category, tools, remove=None: [])
 
 
 def test_outcome_buckets():

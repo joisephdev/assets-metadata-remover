@@ -355,13 +355,13 @@ def test_file_work_runs_outside_the_event_loop(monkeypatch):
 
 
 def _stub_tools(monkeypatch, clean=None):
-    def write_output(src, dst, category, timeout):
+    def write_output(src, dst, category, timeout, remove=None):
         dst.write_bytes(b"clean")
 
     monkeypatch.setattr(main, "validate_asset", lambda path, category: None)
     monkeypatch.setattr(main, "read_metadata", lambda path, category: {})
     monkeypatch.setattr(main, "clean_asset", clean or write_output)
-    monkeypatch.setattr(main, "verify_clean", lambda path, category, tools: [])
+    monkeypatch.setattr(main, "verify_clean", lambda path, category, tools, remove=None: [])
 
 
 @pytest.mark.parametrize("outcome", ["ok", "invalid", "tool-failure"])
@@ -374,7 +374,7 @@ def test_workdir_is_removed_after_every_outcome(monkeypatch, tmp_path, outcome):
 
         monkeypatch.setattr(main, "validate_asset", reject)
     if outcome == "tool-failure":
-        def fail(src, dst, category, timeout):
+        def fail(src, dst, category, timeout, remove=None):
             dst.write_bytes(b"partial")
             raise RuntimeError("boom")
 
@@ -391,7 +391,7 @@ def test_workdir_is_removed_when_client_disconnects_while_processing(monkeypatch
     started = threading.Event()
     release = threading.Event()
 
-    def slow_clean(src, dst, category, timeout):
+    def slow_clean(src, dst, category, timeout, remove=None):
         started.set()
         release.wait(5)
         dst.write_bytes(b"clean")
@@ -556,5 +556,50 @@ def test_video_in_an_unlisted_container_is_rejected(tmp_path):
     )
     response = client().post(
         "/api/v1/clean", files={"file": ("sneaky.mkv", sneaky.read_bytes(), "video/x-matroska")}
+    )
+    assert response.status_code == 422
+
+
+def test_analyze_labels_each_field_with_its_group(tmp_path):
+    photo = _photo_with_metadata(tmp_path)
+    body = client().post(
+        "/api/v1/analyze",
+        files={"file": ("photo.jpg", photo.read_bytes(), "image/jpeg")},
+    ).json()
+    groups = {item["key"]: item["group"] for item in body["fields"]}
+    assert groups["Artist"] == "author"
+    assert groups["GPSLatitude"] == "location"
+    assert "location" in body["groups"]
+
+
+def test_clean_removes_only_the_requested_groups(tmp_path):
+    photo = _photo_with_metadata(tmp_path)
+    subprocess.run(
+        ["exiftool", "-q", "-overwrite_original", "-Make=Canon", str(photo)], check=True
+    )
+    response = client().post(
+        "/api/v1/clean",
+        files={"file": ("photo.jpg", photo.read_bytes(), "image/jpeg")},
+        data={"remove": "location,author"},
+    )
+    assert response.status_code == 200, response.text
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        report = json.loads(archive.read("report.json"))
+        cleaned = tmp_path / "out.jpg"
+        cleaned.write_bytes(archive.read("photo-clean.jpg"))
+    assert report["removed_groups"] == ["author", "location"]
+    assert report["verified_clean"] is True
+    left = subprocess.run(
+        ["exiftool", "-j", str(cleaned)], capture_output=True, text=True, check=True
+    ).stdout
+    assert "GPSLatitude" not in left and "Joiseph" not in left
+    assert "Canon" in left
+
+
+def test_clean_rejects_unknown_groups():
+    response = client().post(
+        "/api/v1/clean",
+        files={"file": ("photo.jpg", b"x", "image/jpeg")},
+        data={"remove": "locatoin"},
     )
     assert response.status_code == 422

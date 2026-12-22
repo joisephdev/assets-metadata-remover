@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
+from metadata_remover.categories import CATEGORIES, classify_key, normalize_selection
 from metadata_remover.cleaner import clean_asset, verify_clean
 from metadata_remover.metadata import extract_gps_location, read_metadata
 from metadata_remover.utils import (
@@ -48,6 +49,15 @@ MAX_DISPLAY_VALUE_CHARS = 500
 SWEEP_INTERVAL_S = 300.0
 # Time nginx may still take to deliver the result (proxy_send_timeout) plus slack.
 DOWNLOAD_GRACE_S = 390.0
+
+
+def _count_removed(metadata, selection):
+    """How many metadata fields the chosen categories cover."""
+    if not metadata:
+        return 0
+    if selection is None:
+        return len(metadata)
+    return sum(1 for key in metadata if classify_key(key) in selection)
 
 
 def _display_value(value):
@@ -270,9 +280,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "bytes": bytes_in,
                     "count": len(metadata),
                     "fields": [
-                        {"key": str(key), "value": _display_value(value)}
+                        {
+                            "key": str(key),
+                            "value": _display_value(value),
+                            "group": classify_key(key),
+                        }
                         for key, value in metadata.items()
                     ],
+                    "groups": list(CATEGORIES),
                     "location": location,
                 },
                 headers={"Cache-Control": "no-store"},
@@ -293,8 +308,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         file: Annotated[UploadFile, File(...)],
         turnstile_token: Annotated[str, Form()] = "",
         x_turnstile_token: Annotated[str | None, Header(alias=TURNSTILE_HEADER)] = None,
+        remove: Annotated[str, Form()] = "",
     ):
         token = (turnstile_token or x_turnstile_token or "").strip()
+        # Comma-separated categories to remove; empty means everything.
+        try:
+            selection = (
+                sorted(normalize_selection(item for item in remove.split(",")))
+                if remove.strip()
+                else None
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         await _admit(request, app.state.rate_limiter, token)
         _note(request, file_name=sanitize_filename(file.filename, fallback="asset"))
         original_name, category = _classify(file)
@@ -321,6 +346,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         cleaned_path,
                         category,
                         settings.process_timeout_s,
+                        selection,
                     ),
                     timeout=settings.process_timeout_s + 15,
                 )
@@ -342,7 +368,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             try:
                 residual = await asyncio.to_thread(
-                    verify_clean, cleaned_path, category, check_tools()
+                    verify_clean, cleaned_path, category, check_tools(), selection
                 )
             except Exception:
                 residual = None
@@ -352,7 +378,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "category": category,
                 "bytes_in": bytes_in,
                 "bytes_out": cleaned_path.stat().st_size,
-                "fields_removed": len(pre_metadata) if pre_metadata else 0,
+                "fields_removed": _count_removed(pre_metadata, selection),
+                "removed_groups": selection or list(CATEGORIES),
                 "verified_clean": None if residual is None else not residual,
                 "residual": residual or [],
             }

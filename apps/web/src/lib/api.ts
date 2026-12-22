@@ -5,9 +5,20 @@ export interface Formats {
   turnstile: boolean;
 }
 
+export type MetadataGroup =
+  | "location"
+  | "device"
+  | "dates"
+  | "author"
+  | "software"
+  | "description"
+  | "thumbnail"
+  | "other";
+
 export interface MetadataField {
   key: string;
   value: string | number | boolean;
+  group: MetadataGroup;
 }
 
 export interface Analysis {
@@ -16,6 +27,7 @@ export interface Analysis {
   bytes: number;
   count: number;
   fields: MetadataField[];
+  groups: MetadataGroup[];
   location: { latitude: number; longitude: number; maps_link: string } | null;
 }
 
@@ -71,6 +83,7 @@ function postFile(
   responseType: XMLHttpRequestResponseType,
   onProgress: (ratio: number) => void,
   signal: AbortSignal,
+  remove: readonly string[] = [],
 ): Promise<XMLHttpRequest> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -100,6 +113,7 @@ function postFile(
     const body = new FormData();
     body.append("file", file);
     if (token) body.append("turnstile_token", token);
+    if (remove.length > 0) body.append("remove", remove.join(","));
     request.send(body);
   });
 }
@@ -114,13 +128,15 @@ export async function analyzeFile(
   return JSON.parse(await (request.response as Blob).text()) as Analysis;
 }
 
+/** `remove` limits the cleaning to those groups; empty removes everything. */
 export async function cleanFile(
   file: File,
   token: string,
   onProgress: (ratio: number) => void,
   signal: AbortSignal,
+  remove: readonly string[] = [],
 ): Promise<CleanResult> {
-  const request = await postFile("/api/v1/clean", file, token, "blob", onProgress, signal);
+  const request = await postFile("/api/v1/clean", file, token, "blob", onProgress, signal, remove);
   return {
     blob: request.response as Blob,
     filename: filenameFrom(request.getResponseHeader("Content-Disposition")),

@@ -3,10 +3,11 @@ import { useRef, useState, type DragEvent, type ChangeEvent } from "react";
 interface DropzoneProps {
   accept: string;
   disabled?: boolean;
+  compact?: boolean;
   onSelect: (file: File) => void;
 }
 
-export function Dropzone({ accept, disabled = false, onSelect }: DropzoneProps) {
+export function Dropzone({ accept, disabled = false, compact = false, onSelect }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -29,7 +30,7 @@ export function Dropzone({ accept, disabled = false, onSelect }: DropzoneProps) 
 
   return (
     <div
-      className={`dropzone${dragging ? " is-dragging" : ""}${disabled ? " is-disabled" : ""}`}
+      className={`dropzone${compact ? " is-compact" : ""}${dragging ? " is-dragging" : ""}${disabled ? " is-disabled" : ""}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (!disabled) setDragging(true);
@@ -64,9 +65,13 @@ export function Dropzone({ accept, disabled = false, onSelect }: DropzoneProps) 
         </svg>
       </span>
       <p className="dropzone-title">
-        {dragging ? "Suelta el archivo aquí" : "Arrastra tu archivo o haz clic para elegirlo"}
+        {dragging
+          ? "Suelta el archivo aquí"
+          : compact
+            ? "Cambiar archivo"
+            : "Arrastra tu archivo o haz clic para elegirlo"}
       </p>
-      <p className="dropzone-hint">Imágenes y videos · un archivo a la vez</p>
+      {!compact && <p className="dropzone-hint">Imágenes y videos · un archivo a la vez</p>}
     </div>
   );
 }

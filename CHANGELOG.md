@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Internal usage tracker (SQLite): IP, country, file name/type/size and outcome per request, with a retention window and a `stats` report/CSV export
 - Cloudflare Tunnel service (`cloudflared` profile) and deployment guide; the web now listens on port 8431
 - New `POST /api/v1/analyze` endpoint and web UI step: inspect a file's metadata first, then choose to clean it
+- Choose what to remove: `analyze` labels each field with a group (location, device, dates, author, software, description, thumbnail, other) and `clean` accepts a `remove` form field with those groups. The web UI shows a checkbox per group. Selecting every group still does a full strip. Videos keep unselected tags on a best-effort basis (the muxer may drop some)
 
 ### Security
 - ffmpeg/ffprobe only open local files and the supported container formats

@@ -1,6 +1,8 @@
 """Selecting which metadata categories to remove."""
 
+import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -13,35 +15,10 @@ from metadata_remover.cleaner import clean_asset, clean_image, clean_video, veri
 from metadata_remover.metadata import read_metadata
 from metadata_remover.utils import check_tools
 
+CASES = json.loads((Path(__file__).parent / "category_cases.json").read_text())
 
-@pytest.mark.parametrize(
-    "key,expected",
-    [
-        ("GPSLatitude", "location"),
-        ("GPSDateStamp", "location"),
-        ("location-eng", "location"),
-        ("com.apple.quicktime.location.ISO6709", "location"),
-        ("Make", "device"),
-        ("LensModel", "device"),
-        ("ISO", "device"),
-        ("ExposureTime", "device"),
-        ("ShutterSpeed", "device"),
-        ("SubSecTimeOriginal", "dates"),
-        ("OffsetTime", "dates"),
-        ("DateTimeOriginal", "dates"),
-        ("creation_time (stream 1)", "dates"),
-        ("Artist", "author"),
-        ("Copyright", "author"),
-        ("Software", "software"),
-        ("CreatorTool", "software"),
-        ("Comment", "description"),
-        ("title", "description"),
-        ("ThumbnailImage", "thumbnail"),
-        ("ThumbnailOffset", "thumbnail"),
-        ("IFD0:Make", "device"),
-        ("SomethingUnheardOf", "other"),
-    ],
-)
+
+@pytest.mark.parametrize("key,expected", CASES)
 def test_classify_key(key, expected):
     assert classify_key(key) == expected
 

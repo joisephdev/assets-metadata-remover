@@ -60,7 +60,7 @@ make build       # Wheel y sdist de metadata-remover-core
 
 - `GET /healthz` — Solo indica si el servicio puede trabajar (`ok` / `degraded`).
 - `GET /api/v1/formats` — Extensiones soportadas, límite de subida (`max_upload_mb`) y si Turnstile está activo.
-- `POST /api/v1/clean` — Recibe `multipart/form-data` con campo `file` (y opcionalmente `turnstile_token` o cabecera `X-Turnstile-Token`), valida el contenido real del archivo, elimina metadatos, verifica residuos y devuelve un `.zip` con el archivo limpio y `report.json`.
+- `POST /api/v1/clean` — Recibe `multipart/form-data` con campo `file` (y opcionalmente `turnstile_token` o cabecera `X-Turnstile-Token`), valida el contenido real del archivo, elimina metadatos, verifica residuos y devuelve el archivo limpio (`<nombre>-clean.<ext>`) con las cabeceras `X-Fields-Removed`, `X-Bytes-Out` y `X-Verified-Clean`. Acepta `remove` (categorías separadas por coma) para limpiar solo una parte. Para varios archivos, la web los envía uno a uno y arma el ZIP en el navegador.
 - `POST /api/v1/analyze` — Mismo formulario que `clean`, pero solo **lee** la metadata y devuelve JSON (`count`, `fields[{key, value}]`, `location`). No limpia ni conserva el archivo. Usa su propio límite por hora y comparte los códigos de error de `clean`.
   - Cabeceras de resumen: `X-Fields-Removed`, `X-Bytes-Out`, `X-Verified-Clean`.
   - Códigos de error: `400` formato no soportado / token faltante, `403` Turnstile inválido, `413` archivo excede el límite, `422` vacío o contenido inválido, `429` rate limit, `503` ocupado o herramientas ausentes, `504` timeout, `408` subida demasiado lenta.

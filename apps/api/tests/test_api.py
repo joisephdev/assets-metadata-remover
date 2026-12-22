@@ -1,14 +1,11 @@
 """Tests for the HTTP API."""
 
 import asyncio
-import io
-import json
 import os
 import subprocess
 import tempfile
 import threading
 import time
-import zipfile
 
 import httpx
 import pytest
@@ -120,7 +117,7 @@ def test_fake_image_content_is_rejected():
     ),
     reason="exiftool, ffmpeg and ffprobe are required",
 )
-def test_clean_image_returns_zip_with_report(tmp_path):
+def test_clean_image_returns_the_cleaned_file(tmp_path):
     photo = tmp_path / "photo.jpg"
     subprocess.run(
         [
@@ -146,20 +143,12 @@ def test_clean_image_returns_zip_with_report(tmp_path):
         files={"file": ("photo.jpg", photo.read_bytes(), "image/jpeg")},
     )
     assert response.status_code == 200, response.text
-    assert response.headers["content-type"] == "application/zip"
-    assert "photo-clean.zip" in response.headers["content-disposition"]
+    assert response.headers["content-type"] == "image/jpeg"
+    assert 'filename="photo-clean.jpg"' in response.headers["content-disposition"]
     assert int(response.headers["x-fields-removed"]) > 0
-    assert int(response.headers["x-bytes-out"]) > 0
+    assert int(response.headers["x-bytes-out"]) == len(response.content)
     assert response.headers["x-verified-clean"] == "true"
-
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        names = archive.namelist()
-        assert "photo-clean.jpg" in names
-        assert "report.json" in names
-        report = json.loads(archive.read("report.json"))
-        assert report["category"] == "image"
-        assert report["fields_removed"] > 0
-        assert report["verified_clean"] is True
+    assert response.content.startswith(b"\xff\xd8")
 
 
 @pytest.mark.skipif(
@@ -169,7 +158,7 @@ def test_clean_image_returns_zip_with_report(tmp_path):
     ),
     reason="exiftool, ffmpeg and ffprobe are required",
 )
-def test_clean_video_returns_zip_with_report(tmp_path):
+def test_clean_video_returns_the_cleaned_file(tmp_path):
     video = tmp_path / "clip.mp4"
     subprocess.run(
         [
@@ -189,18 +178,11 @@ def test_clean_video_returns_zip_with_report(tmp_path):
         files={"file": ("clip.mp4", video.read_bytes(), "video/mp4")},
     )
     assert response.status_code == 200, response.text
-    assert response.headers["content-type"] == "application/zip"
-    assert "clip-clean.zip" in response.headers["content-disposition"]
+    assert response.headers["content-type"] == "video/mp4"
+    assert 'filename="clip-clean.mp4"' in response.headers["content-disposition"]
     assert int(response.headers["x-fields-removed"]) > 0
     assert response.headers["x-verified-clean"] == "true"
-
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        names = archive.namelist()
-        assert "clip-clean.mp4" in names
-        assert "report.json" in names
-        report = json.loads(archive.read("report.json"))
-        assert report["category"] == "video"
-        assert report["verified_clean"] is True
+    assert b"Secreto" not in response.content
 
 
 def test_rate_limiter_window_and_purge():
@@ -251,8 +233,7 @@ def test_upload_named_like_internal_file_is_cleaned(tmp_path):
         files={"file": ("input.jpg", photo.read_bytes(), "image/jpeg")},
     )
     assert response.status_code == 200, response.text
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        assert "input-clean.jpg" in archive.namelist()
+    assert 'filename="input-clean.jpg"' in response.headers["content-disposition"]
 
 
 def test_unreachable_turnstile_returns_503():
@@ -332,8 +313,6 @@ def test_file_work_runs_outside_the_event_loop(monkeypatch):
                 on_loop[name] = False
             if name == "clean_asset":
                 args[1].write_bytes(b"clean")
-            if name == "build_zip":
-                args[1].write_bytes(b"zip")
             return result
 
         return run
@@ -343,7 +322,6 @@ def test_file_work_runs_outside_the_event_loop(monkeypatch):
         "read_metadata": {},
         "clean_asset": None,
         "verify_clean": [],
-        "build_zip": None,
     }
     for name, result in results.items():
         monkeypatch.setattr(main, name, probe(name, result))
@@ -583,12 +561,9 @@ def test_clean_removes_only_the_requested_groups(tmp_path):
         data={"remove": "location,author"},
     )
     assert response.status_code == 200, response.text
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        report = json.loads(archive.read("report.json"))
-        cleaned = tmp_path / "out.jpg"
-        cleaned.write_bytes(archive.read("photo-clean.jpg"))
-    assert report["removed_groups"] == ["author", "location"]
-    assert report["verified_clean"] is True
+    cleaned = tmp_path / "out.jpg"
+    cleaned.write_bytes(response.content)
+    assert response.headers["x-verified-clean"] == "true"
     left = subprocess.run(
         ["exiftool", "-j", str(cleaned)], capture_output=True, text=True, check=True
     ).stdout

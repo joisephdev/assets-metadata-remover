@@ -1,6 +1,7 @@
 """FastAPI application exposing Ghostfile, the metadata remover, over HTTP."""
 
 import asyncio
+import mimetypes
 import shutil
 import tempfile
 import time
@@ -27,7 +28,6 @@ from metadata_remover_api import __version__
 from metadata_remover_api.cleaning import (
     EmptyUpload,
     UploadTooLarge,
-    build_zip,
     save_upload,
 )
 from metadata_remover_api.config import Settings
@@ -128,7 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Ghostfile API",
-        description="Remove metadata from images and videos and download the result as a ZIP.",
+        description="Remove metadata from images and videos and download the cleaned file.",
         version=__version__,
         lifespan=_lifespan,
         docs_url="/docs" if settings.enable_docs else None,
@@ -373,40 +373,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:
                 residual = None
 
-            manifest = {
-                "file": original_name,
-                "category": category,
-                "bytes_in": bytes_in,
-                "bytes_out": cleaned_path.stat().st_size,
-                "fields_removed": _count_removed(pre_metadata, selection),
-                "removed_groups": selection or list(CATEGORIES),
-                "verified_clean": None if residual is None else not residual,
-                "residual": residual or [],
-            }
+            bytes_out = cleaned_path.stat().st_size
+            fields_removed = _count_removed(pre_metadata, selection)
 
             _note(
                 request,
-                bytes_out=manifest["bytes_out"],
-                fields_found=manifest["fields_removed"],
+                bytes_out=bytes_out,
+                fields_found=fields_removed,
                 has_gps=int(bool(pre_metadata and extract_gps_location(pre_metadata))),
                 verified_clean=None if residual is None else int(not residual),
             )
 
-            zip_path = workdir / "result.zip"
-            arcname = f"{Path(original_name).stem}-clean{Path(original_name).suffix.lower()}"
-            await asyncio.to_thread(build_zip, cleaned_path, zip_path, arcname, manifest)
-            cleaned_path.unlink()
-
-            download_name = f"{Path(original_name).stem}-clean.zip"
+            download_name = (
+                f"{Path(original_name).stem}-clean{Path(original_name).suffix.lower()}"
+            )
             verified = "unknown" if residual is None else ("true" if not residual else "false")
             return FileResponse(
-                zip_path,
-                media_type="application/zip",
+                cleaned_path,
+                media_type=mimetypes.guess_type(download_name)[0] or "application/octet-stream",
                 filename=download_name,
                 headers={
-                    "X-Fields-Removed": str(manifest["fields_removed"]),
-                    "X-Bytes-Out": str(manifest["bytes_out"]),
+                    "X-Fields-Removed": str(fields_removed),
+                    "X-Bytes-Out": str(bytes_out),
                     "X-Verified-Clean": verified,
+                    "X-Content-Type-Options": "nosniff",
+                    "Cache-Control": "no-store",
                 },
                 background=BackgroundTask(_cleanup, str(workdir)),
             )

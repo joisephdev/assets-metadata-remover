@@ -1,7 +1,5 @@
-"""Upload handling and ZIP packaging for the API."""
+"""Upload handling for the API."""
 
-import json
-import zipfile
 from pathlib import Path
 
 CHUNK_SIZE = 1024 * 1024
@@ -39,16 +37,3 @@ async def save_upload(upload, dest, max_bytes):
         raise EmptyUpload
 
     return total
-
-
-def build_zip(source, zip_path, arcname, manifest=None):
-    """Store a single cleaned file plus an optional JSON manifest in a ZIP."""
-    with zipfile.ZipFile(
-        zip_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True
-    ) as archive:
-        archive.write(source, arcname=arcname)
-        if manifest is not None:
-            archive.writestr(
-                "report.json",
-                json.dumps(manifest, indent=2, ensure_ascii=False),
-            )

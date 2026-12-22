@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from metadata_remover import metadata as metadata_module
+from metadata_remover.metadata import _is_video_metadata
 
 
 def fake_run(stdout, returncode=0, stderr=""):
@@ -82,3 +83,8 @@ def test_read_video_metadata_filters_structural_tags(monkeypatch):
 def test_read_metadata_rejects_unsupported_category(tmp_path):
     with pytest.raises(ValueError, match="Unsupported category"):
         metadata_module.read_metadata(tmp_path / "file.bin", "audio")
+
+
+def test_epoch_placeholder_is_not_metadata_but_real_dates_are():
+    assert not _is_video_metadata("creation_time", "1970-01-01T00:00:00.000000Z")
+    assert _is_video_metadata("creation_time", "2024-05-01T10:20:30.000000Z")

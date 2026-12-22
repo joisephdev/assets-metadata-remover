@@ -123,7 +123,7 @@ export function MetadataReport({ analysis, selected, onToggle, onSelect, disable
             );
           })}
           <button className="link-button" type="button" disabled={disabled} onClick={() => onSelect([])}>
-            Ninguno
+            Desmarcar todo
           </button>
         </div>
       )}

@@ -68,12 +68,31 @@ def parse_gps_coordinate(coord_str, ref):
         
         decimal = degrees + (minutes / 60) + (seconds / 3600)
         
-        if ref and ref.lower() in ['south', 'west']:
+        # The Ref tag wins; without it, the value may carry its own ("... W").
+        hemisphere = (ref or coord_str.strip()[-1:]).lower()
+        if hemisphere in {'south', 'west', 's', 'w'}:
             decimal = -decimal
         
         return round(decimal, 6)
     except (ValueError, AttributeError):
         return None
+
+
+# Videos store a single ISO 6709 string in decimal degrees: "+40.7000-074.0000/".
+_ISO6709 = re.compile(r"^([+-]\d{1,2}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)(?:[+-]\d+(?:\.\d+)?)?/?$")
+
+
+def _parse_video_location(metadata):
+    for key, value in metadata.items():
+        name = str(key).split(" (stream")[0].lower()
+        if not (name.startswith("location") or name == "com.apple.quicktime.location.iso6709"):
+            continue
+        match = _ISO6709.match(str(value).strip())
+        if match:
+            lat, lon = float(match.group(1)), float(match.group(2))
+            if abs(lat) <= 90 and abs(lon) <= 180:
+                return round(lat, 6), round(lon, 6)
+    return None, None
 
 
 def extract_gps_location(metadata):
@@ -90,12 +109,12 @@ def extract_gps_location(metadata):
     lon_str = metadata.get('GPSLongitude')
     lon_ref = metadata.get('GPSLongitudeRef')
     
-    if not lat_str or not lon_str:
-        return None
-    
-    lat = parse_gps_coordinate(lat_str, lat_ref)
-    lon = parse_gps_coordinate(lon_str, lon_ref)
-    
+    if lat_str and lon_str:
+        lat = parse_gps_coordinate(lat_str, lat_ref)
+        lon = parse_gps_coordinate(lon_str, lon_ref)
+    else:
+        lat, lon = _parse_video_location(metadata)
+
     if lat is None or lon is None:
         return None
     
@@ -133,15 +152,9 @@ def read_image_metadata(path):
     return {k: v for k, v in metadata.items() if k not in STRUCTURAL_IMAGE_KEYS}
 
 
-def read_video_metadata(path):
-    """Read metadata from a video file using ffprobe.
-    
-    Args:
-        path: Path to video file
-        
-    Returns:
-        Dict of metadata key-value pairs (structural keys filtered out)
-        
+def probe_video(path):
+    """Run ffprobe on a video and return its parsed JSON (format and streams).
+
     Raises:
         RuntimeError: If ffprobe fails
     """
@@ -155,8 +168,22 @@ def read_video_metadata(path):
     result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "ffprobe error")
+    return json.loads(result.stdout)
+
+
+def read_video_metadata(path):
+    """Read metadata from a video file using ffprobe.
     
-    data = json.loads(result.stdout)
+    Args:
+        path: Path to video file
+        
+    Returns:
+        Dict of metadata key-value pairs (structural keys filtered out)
+        
+    Raises:
+        RuntimeError: If ffprobe fails
+    """
+    data = probe_video(path)
     metadata = {}
     
     if "format" in data and "tags" in data["format"]:
@@ -172,6 +199,33 @@ def read_video_metadata(path):
                     metadata[key] = v
     
     return metadata
+
+
+def read_image_tags(path):
+    """Read image metadata with group-qualified names (``IFD0:Make``).
+
+    Same filtering as ``read_image_metadata``, but the keys keep the exiftool
+    group so individual tags can be deleted precisely. Composite tags are
+    derived and cannot be written, so they are left out.
+    """
+    cmd = ["exiftool", "-j", "-G1", str(path)]
+    result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+
+    data = json.loads(result.stdout)
+    if not data:
+        return {}
+
+    tags = {}
+    for key, value in data[0].items():
+        group, _, name = key.rpartition(":")
+        if group in {"Composite", "ExifTool", "System"} or name in STRUCTURAL_IMAGE_KEYS:
+            continue
+        if name == "SourceFile":
+            continue
+        tags[key] = value
+    return tags
 
 
 def read_metadata(path, category):

@@ -44,3 +44,28 @@ def test_extract_gps_location_builds_decimal_coordinates_and_link():
 def test_extract_gps_location_returns_none_without_coordinates():
     assert extract_gps_location({}) is None
     assert extract_gps_location({"GPSLatitude": '40 deg 42\' 46.08" N'}) is None
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("location", "+40.7000-074.0000/"),
+        ("location-eng", "+40.7000-074.0000+010.000/"),
+        ("com.apple.quicktime.location.ISO6709", "+40.7000-074.0000/"),
+    ],
+)
+def test_video_location_is_read(key, value):
+    location = extract_gps_location({key: value})
+    assert (location["latitude"], location["longitude"]) == (40.7, -74.0)
+
+
+def test_unreadable_video_location_is_ignored():
+    assert extract_gps_location({"location": "somewhere"}) is None
+    assert extract_gps_location({"location": "+4042.7-07400.3/"}) is None
+
+
+def test_hemisphere_suffix_without_ref_keeps_the_sign():
+    location = extract_gps_location(
+        {"GPSLatitude": "33 deg 0' 0.00\" S", "GPSLongitude": "70 deg 0' 0.00\" W"}
+    )
+    assert (location["latitude"], location["longitude"]) == (-33.0, -70.0)

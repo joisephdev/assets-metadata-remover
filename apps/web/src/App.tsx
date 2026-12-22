@@ -432,9 +432,7 @@ export default function App() {
           </div>
 
           <p className="privacy">
-            Tu archivo se procesa en el servidor y se borra al terminar: no guardamos su
-            contenido ni su metadata. Para medir el uso y evitar abusos registramos tu IP,
-            el nombre y el tamaño del archivo durante 90 días.
+            Tu archivo se borra al terminar: no guardamos su contenido ni su metadata.
           </p>
         </section>
 

@@ -13,10 +13,19 @@ function pick(fields: MetadataField[], names: string[]): string | null {
 }
 
 /** "2020:01:01 10:00:00" or ISO 8601 -> "1 ene 2020, 10:00". Other values pass through. */
-function formatDate(value: string): string {
+function formatDate(raw: string): string {
+  // Containers can report the same tag twice, joined with ";".
+  const value = raw.split(";")[0];
   const match = /^(\d{4})[:-](\d{2})[:-](\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(value);
   if (!match) return value;
   const [, year, month, day, hour, minute] = match;
+  // A trailing Z means UTC (video containers): show it in the viewer's time zone.
+  if (value.endsWith("Z")) {
+    const instant = new Date(value);
+    if (!Number.isNaN(instant.getTime())) {
+      return instant.toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+    }
+  }
   const date = new Date(Number(year), Number(month) - 1, Number(day));
   if (Number.isNaN(date.getTime())) return value;
   const text = date.toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
@@ -80,7 +89,7 @@ function exposureRows({ fields, location }: Analysis): Row[] {
 
   const dates = of("dates");
   if (dates.length > 0) {
-    const taken = pick(dates, ["datetimeoriginal", "createdate", "creation_time"]) ?? String(dates[0].value);
+    const taken = pick(dates, ["datetimeoriginal", "createdate", "com.apple.quicktime.creationdate", "creation_time"]) ?? String(dates[0].value);
     rows.push({ group: "dates", label: "Cuándo", value: formatDate(taken) });
   }
 

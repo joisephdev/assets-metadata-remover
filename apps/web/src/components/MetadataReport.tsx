@@ -105,17 +105,20 @@ export function MetadataReport({ analysis, selected, onToggle, onSelect, disable
       </header>
 
       {count > 0 && (
-        <div className="presets" role="group" aria-label="Atajos de limpieza">
+        <div className="presets" role="group" aria-label="Atajos de selección">
           {PRESETS.map((preset) => {
             const target = groupsFor(preset);
+            // Nothing of what it would keep is in this file, so it would equal "select all".
+            const pointless =
+              preset.keeps.length > 0 && !preset.keeps.some((group) => present.includes(group));
             return (
               <button
                 key={preset.name}
                 className="preset"
                 type="button"
-                title={preset.hint}
-                aria-pressed={isActive(target)}
-                disabled={disabled}
+                title={pointless ? "Este archivo no tiene datos de autoría" : preset.hint}
+                aria-pressed={!pointless && isActive(target)}
+                disabled={disabled || pointless}
                 onClick={() => onSelect(target)}
               >
                 {preset.name}

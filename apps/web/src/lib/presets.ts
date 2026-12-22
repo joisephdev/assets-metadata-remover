@@ -18,10 +18,10 @@ export interface Preset {
 }
 
 export const PRESETS: Preset[] = [
-  { name: "Eliminar todo", hint: "Elimina toda la metadata", keeps: [] },
+  { name: "Seleccionar todo", hint: "Se elimina toda la metadata", keeps: [] },
   {
     name: "Conservar autoría",
-    hint: "Elimina el resto y conserva autor, derechos, títulos y comentarios",
+    hint: "Se conservan autor, derechos, títulos y comentarios",
     keeps: ["author", "description"],
   },
 ];

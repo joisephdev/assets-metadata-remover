@@ -196,7 +196,7 @@ export default function App() {
 
   const analysedGroups = new Set(analysis?.fields.map((field) => field.group));
   const nothingSelected = analysedGroups.size > 0 && selected.size === 0;
-  const partialSelection = [...analysedGroups].some((group) => !selected.has(group));
+  const chosenCount = analysis?.fields.filter((field) => selected.has(field.group)).length ?? 0;
   const busy = phase === "uploading" || phase === "processing";
   const percent = Math.round(progress * 100);
 
@@ -279,7 +279,7 @@ export default function App() {
                   </button>
                 )}
               </div>
-              <div className="presets" role="group" aria-label="Qué quitar de todos">
+              <div className="presets" role="group" aria-label="Atajos de selección">
                 {PRESETS.map((preset, index) => (
                   <button
                     key={preset.name}
@@ -418,8 +418,8 @@ export default function App() {
                 >
                   {busy && task === "clean"
                     ? "Limpiando…"
-                    : analysis && partialSelection
-                      ? "Limpiar lo seleccionado"
+                    : chosenCount > 0
+                      ? `Eliminar ${chosenCount} ${chosenCount === 1 ? "campo" : "campos"}`
                       : "Limpiar metadata"}
                 </button>
                 {busy && (

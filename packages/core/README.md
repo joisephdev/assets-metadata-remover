@@ -2,7 +2,7 @@
 
 Python library that reads and removes metadata from images and videos. It powers
 the Ghostfile API. For a command line tool, use the `ghostfile` npm package
-(`packages/cli`).
+(https://github.com/synapsync/ghostfile).
 
 ```python
 from metadata_remover.cleaner import clean_asset

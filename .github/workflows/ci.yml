@@ -5,6 +5,9 @@ on:
     branches: [main]
   # Pushes to main run these jobs through release.yml.
   workflow_call:
+  # ghostfile is released from its own repo: notice drift without a push here.
+  schedule:
+    - cron: "0 12 * * 1"
 
 jobs:
   core:
@@ -146,31 +149,6 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-  cli:
-    name: CLI · Node ${{ matrix.node-version }}
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [20, 22]
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node-version }}
-
-      - name: Install system tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-
-      - name: Test the npm CLI
-        working-directory: packages/cli
-        run: |
-          npm ci
-          node --test
-
   parity:
     name: Parity · web core and npm CLI
     runs-on: ubuntu-latest
@@ -194,7 +172,7 @@ jobs:
       - name: Install both
         run: |
           pip install -e "packages/core[dev]"
-          npm ci --prefix packages/cli
+          npm install --prefix tests/parity --no-save ghostfile@latest
 
       - name: Compare behaviour
         run: python -m pytest tests/parity -q

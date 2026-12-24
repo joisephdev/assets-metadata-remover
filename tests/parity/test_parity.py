@@ -1,10 +1,14 @@
 """The web (Python core) and the npm CLI (Node) must behave the same.
 
 Both read and clean the same files here. A change made on one side only fails
-this test. Needs node, `npm ci` in packages/cli, exiftool and ffmpeg.
+this test. The CLI lives in https://github.com/synapsync/ghostfile; this checks
+the published package. Needs node, exiftool, ffmpeg and
+`npm install --prefix tests/parity ghostfile@latest` (or GHOSTFILE_DIR pointing
+at a checkout with its dependencies installed).
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,7 +22,8 @@ from metadata_remover.metadata import extract_gps_location, read_metadata
 from metadata_remover.utils import IMAGE_EXTS, VIDEO_EXTS, category_for_suffix, check_tools
 
 ROOT = Path(__file__).resolve().parents[2]
-CLI = ROOT / "packages/cli/bin/ghostfile.js"
+PACKAGE = Path(os.environ.get("GHOSTFILE_DIR", ROOT / "tests/parity/node_modules/ghostfile"))
+CLI = PACKAGE / "bin/ghostfile.js"
 
 # Each side ships its own exiftool, which stamps its version into rewritten XMP.
 VOLATILE = {"XMPToolkit"}
@@ -104,3 +109,10 @@ def test_the_web_offers_every_supported_format_and_category():
         text = (ROOT / "apps/web/src" / source).read_text()
         missing = [name for name in CATEGORIES if not re.search(rf"\b{name}\b", text)]
         assert not missing, f"{source} does not know about {missing}"
+
+
+def test_the_rules_are_the_published_ones():
+    """`make sync-rules` copies them from the package."""
+    ours = ROOT / "packages/core/src/metadata_remover/rules.json"
+    theirs = PACKAGE / "src/rules.json"
+    assert json.loads(ours.read_text()) == json.loads(theirs.read_text())

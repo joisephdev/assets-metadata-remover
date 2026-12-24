@@ -2,7 +2,7 @@
 
 > Tus archivos, sin rastro. (Repositorio: `assets-metadata-remover`.)
 
-Monorepo para **leer y eliminar metadatos** (EXIF, XMP, IPTC, GPS, etc.) de imágenes y videos: incluye el core en Python, una API HTTP en FastAPI, un CLI en npm (`ghostfile`) y una interfaz web en React + Vite lista para desplegar con Docker / Dokploy.
+Monorepo para **leer y eliminar metadatos** (EXIF, XMP, IPTC, GPS, etc.) de imágenes y videos: incluye el core en Python, una API HTTP en FastAPI, y una interfaz web en React + Vite lista para desplegar con Docker / Dokploy.
 
 ## Estructura del monorepo
 
@@ -11,7 +11,6 @@ assets-metadata-remover/
 ├── packages/core/        # metadata-remover-core (librería Python)
 ├── apps/api/             # metadata-remover-api (FastAPI, límites, rate limit, Turnstile)
 ├── apps/web/             # metadata-remover-web (React + Vite + TypeScript)
-├── packages/cli/         # ghostfile (CLI en npm, para personas y agentes)
 ├── docker/               # Dockerfiles y nginx.conf
 ├── docker-compose.yml    # Stack completo (web + api) para local o Dokploy
 ├── pyproject.toml        # Workspace de uv (core + api)
@@ -100,28 +99,20 @@ make stats            # informe: peticiones, IPs únicas, top IPs/países, tipos
 make stats-csv        # exporta todos los eventos a events.csv
 ```
 
-## Uso como CLI (`packages/cli`)
+## CLI y agentes
 
-`ghostfile` corre en tu máquina: no sube archivos ni usa la API, y nunca modifica los originales. Requiere Node 18.11+ y está en [npm](https://www.npmjs.com/package/ghostfile):
+El CLI `ghostfile` vive en su propio repositorio, [synapsync/ghostfile](https://github.com/synapsync/ghostfile):
 
 ```bash
 npx ghostfile read ~/photo.jpg
 npx ghostfile clean ~/Photos --json
-npx ghostfile clean photo.jpg --keep author,description
 ```
 
-Se publica solo: cada push a `main` que cambie el paquete sube una versión nueva si el CI pasa. El CLI y la web comparten reglas (`rules.json`) y un test de paridad comprueba que limpien igual.
-
-Más detalles, incluido el skill para agentes, en [packages/cli/README.md](packages/cli/README.md).
+Comparte reglas con la web: `tests/parity` comprueba que ambos limpien igual.
 
 **Formatos soportados**
 - **Imágenes:** JPG, JPEG, PNG, TIFF, TIF, WebP, HEIC, HEIF, GIF
 - **Videos:** MP4, MOV, MKV, AVI, M4V, WebM, WMV, FLV, 3GP
-
-**Códigos de salida de la CLI**
-- `0`: éxito
-- `1`: algún archivo falló o conservó metadata
-- `2`: no se hizo nada (argumentos inválidos, ruta insegura o herramientas ausentes)
 
 ## Licencia
 

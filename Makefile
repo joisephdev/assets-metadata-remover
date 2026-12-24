@@ -1,4 +1,4 @@
-.PHONY: help stats stats-csv install test test-core test-api test-cli test-parity lint typecheck build web-build dev-api dev-web docker-build docker-up docker-down clean publish
+.PHONY: help stats stats-csv install test test-core test-api test-parity sync-rules lint typecheck build web-build dev-api dev-web docker-build docker-up docker-down clean publish
 
 PY := .venv/bin/python
 PIP := .venv/bin/pip
@@ -6,7 +6,7 @@ PIP := .venv/bin/pip
 help:
 	@echo "Monorepo targets:"
 	@echo "  install       Sync Python workspace and web dependencies"
-	@echo "  test          Run core, API, CLI and parity tests"
+	@echo "  test          Run core, API and parity tests"
 	@echo "  test-core     Run core tests"
 	@echo "  test-api      Run API tests"
 	@echo "  lint          Ruff over Python sources"
@@ -27,7 +27,7 @@ install:
 	uv sync --package metadata-remover-api --extra dev
 	pnpm install
 
-test: test-core test-api test-cli test-parity
+test: test-core test-api test-parity
 
 test-core:
 	$(PY) -m pytest packages/core/tests -q
@@ -35,10 +35,12 @@ test-core:
 test-api:
 	$(PY) -m pytest apps/api/tests -q
 
-test-cli:
-	cd packages/cli && npm ci && node --test
+sync-rules:
+	npm install --prefix tests/parity --no-save --no-package-lock ghostfile@latest
+	cp tests/parity/node_modules/ghostfile/src/rules.json packages/core/src/metadata_remover/rules.json
 
-test-parity: test-cli
+test-parity:
+	npm install --prefix tests/parity --no-save --no-package-lock ghostfile@latest
 	$(PY) -m pytest tests/parity -q
 
 lint:

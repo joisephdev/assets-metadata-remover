@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Features
+- The `ghostfile` npm CLI moved to its own repository, https://github.com/synapsync/ghostfile
 - New `ghostfile` npm CLI (`packages/cli`): local `read`/`clean` with JSON output (including the list of removed fields) and a skill for AI agents; downloads a checksum-pinned ffmpeg for videos when the system has none. Not published yet
 - The web and the npm CLI share `rules.json`, a CI parity test compares their results, and `ghostfile` is published to npm automatically
 - **Breaking:** the Python CLI (`assets-metadata-remover`) was removed; use the `ghostfile` npm CLI. `metadata-remover-core` is now a library only, without `cli`, `formatters` or `collect_files`

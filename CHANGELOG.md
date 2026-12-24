@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 - New `ghostfile` npm CLI (`packages/cli`): local `read`/`clean` with JSON output (including the list of removed fields) and a skill for AI agents; downloads a checksum-pinned ffmpeg for videos when the system has none. Not published yet
+- The web and the npm CLI share `rules.json`, a CI parity test compares their results, and `ghostfile` is published to npm automatically
 - **Breaking:** the Python CLI (`assets-metadata-remover`) was removed; use the `ghostfile` npm CLI. `metadata-remover-core` is now a library only, without `cli`, `formatters` or `collect_files`
 - Clean several files at once from the web UI (up to 20), downloaded together as a ZIP built in the browser
 - **Breaking:** `POST /api/v1/clean` now returns the cleaned file itself instead of a ZIP with `report.json`; the figures stay in the `X-*` headers
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images rebuilt on current bases (nginx 1.30, patched Debian) without pip/setuptools/uv or unused nginx modules
 
 ### Bug Fixes
+- PNG print resolution is no longer reported as metadata (removing only "other" used to fail verification)
 - WMV files no longer report the muxer's 1970 `creation_time` placeholder as leftover metadata
 - The API rate limit can no longer be bypassed with a forged `X-Forwarded-For` header
 - Uploading a file named `input.<ext>` no longer fails with a server error

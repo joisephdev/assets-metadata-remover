@@ -8,6 +8,8 @@ being hidden.
 
 import re
 
+from metadata_remover.rules import RULES
+
 LOCATION = "location"
 DEVICE = "device"
 DATES = "dates"
@@ -18,44 +20,12 @@ THUMBNAIL = "thumbnail"
 OTHER = "other"
 
 # Order matters: it is the order shown to the user.
-CATEGORIES = (LOCATION, DEVICE, DATES, AUTHOR, SOFTWARE, DESCRIPTION, THUMBNAIL, OTHER)
+CATEGORIES = tuple(RULES["categories"])
 
 _STREAM_SUFFIX = re.compile(r"\s*\(stream \d+\)$")
 
-_THUMBNAIL = re.compile(r"(thumbnail|preview|jpgfromraw|otherimage|photoshopthumbnail)", re.I)
-_LOCATION = re.compile(
-    r"^(gps|location|city$|state$|country|province|sub-?location|"
-    r"com\.apple\.quicktime\.location|xmp-?iptcext:location)",
-    re.I,
-)
-_DATES = re.compile(r"(date|time|timezone|offset)", re.I)
-_DEVICE = re.compile(
-    r"^(make|model|lens|serialnumber|bodyserialnumber|cameraserialnumber|"
-    r"internalserialnumber|hostcomputer|devicemanufacturer|devicemodel|"
-    r"exposure|fnumber|aperture|shutterspeed|iso$|isospeed|focal|flash|"
-    r"whitebalance|metering|sensing|scene|subjectdistance|digitalzoom|"
-    r"brightness|contrast|saturation|sharpness|gain|lightsource|maxaperture|"
-    r"com\.apple\.quicktime\.(make|model)|manufacturer|android)",
-    re.I,
-)
-_AUTHOR = re.compile(
-    r"^(artist|author|creator$|copyright|rights|ownername|by-?line|credit|source$|"
-    r"writer|contact|publisher|album_artist|composer|usageterms|"
-    r"xpauthor|attributionname|licen[sc]e)",
-    re.I,
-)
-_SOFTWARE = re.compile(
-    r"^(software|processingsoftware|creatortool|historysoftwareagent|history|"
-    r"derivedfrom|documentid|instanceid|originaldocumentid|xmptoolkit|"
-    r"encoder|encoded_by|producer|application|encodingsettings|"
-    r"com\.apple\.quicktime\.software)",
-    re.I,
-)
-_DESCRIPTION = re.compile(
-    r"^(imagedescription|description|title|comment|usercomment|caption|keywords|"
-    r"subject|headline|xp(comment|title|keywords|subject)|label|rating|"
-    r"synopsis|genre|show|episode|network|lyrics|category|instructions)",
-    re.I,
+_PATTERNS = tuple(
+    (name, re.compile(pattern, re.I)) for name, pattern in RULES["categoryPatterns"]
 )
 
 
@@ -68,25 +38,7 @@ def bare_key(key):
 def classify_key(key):
     """Return the category a metadata key belongs to."""
     name = bare_key(key)
-    # Thumbnails first: "ThumbnailOffset" must not fall into "dates" or "other".
-    if _THUMBNAIL.search(name):
-        return THUMBNAIL
-    # Location before dates: "GPSDateStamp" is part of the GPS block.
-    if _LOCATION.search(name):
-        return LOCATION
-    # Device before dates: "ExposureTime" and "SubjectDistance" are camera settings
-    # that merely contain the word "time"/"date".
-    if _DEVICE.search(name):
-        return DEVICE
-    if _DATES.search(name):
-        return DATES
-    if _SOFTWARE.search(name):
-        return SOFTWARE
-    if _AUTHOR.search(name):
-        return AUTHOR
-    if _DESCRIPTION.search(name):
-        return DESCRIPTION
-    return OTHER
+    return next((category for category, pattern in _PATTERNS if pattern.search(name)), OTHER)
 
 
 def normalize_selection(selection):

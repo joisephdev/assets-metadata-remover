@@ -5,37 +5,17 @@ import re
 import subprocess
 from pathlib import Path
 
+from metadata_remover.rules import RULES
 from metadata_remover.utils import FFMPEG_INPUT_GUARDS
 
-STRUCTURAL_IMAGE_KEYS = {
-    "SourceFile", "ExifToolVersion", "FileName", "Directory", "FileSize",
-    "FileModifyDate", "FileAccessDate", "FileInodeChangeDate",
-    "FilePermissions", "FileType", "FileTypeExtension", "MIMEType",
-    "ImageWidth", "ImageHeight", "BitsPerSample", "ColorComponents",
-    "Compression", "Orientation", "XResolution", "YResolution",
-    "ResolutionUnit", "ExifByteOrder", "JFIFVersion", "JFIFResolution",
-    "ColorSpace", "PixelAspectRatio", "Duration", "AvgBitrate",
-    "BitDepth", "ColorType", "Filter", "Interlace", "ImageSize",
-    "Megapixels",
-    # Container/encoding markers that survive metadata stripping and are not
-    # personal data. Without these, a cleaned file still looks "dirty".
-    "EncodingProcess", "YCbCrPositioning", "YCbCrSubSampling",
-    "ComponentsConfiguration", "ExifVersion", "FlashpixVersion",
-    "InteropIndex", "InteropVersion",
-}
-
-STRUCTURAL_VIDEO_KEYS = {
-    "major_brand", "minor_version", "compatible_brands",
-    "handler_name", "vendor_id", "encoder", "language",
-    "filename", "nb_streams", "nb_programs", "format_name",
-    "format_long_name", "start_time", "duration", "size",
-    "bit_rate", "probe_score",
-}
-
+# File system facts and encoding markers: not personal data, and they survive
+# cleaning, so reporting them would make every file look dirty.
+STRUCTURAL_IMAGE_KEYS = frozenset(RULES["structuralImageKeys"])
+STRUCTURAL_VIDEO_KEYS = frozenset(RULES["structuralVideoKeys"])
 
 # The ASF/WMV muxer always writes a creation_time, using the Unix epoch when no
 # real date is known. That is a placeholder, not information about the author.
-EPOCH_PLACEHOLDER = "1970-01-01T00:00:00"
+EPOCH_PLACEHOLDER = RULES["epochPlaceholder"]
 
 
 def _is_video_metadata(key, value):

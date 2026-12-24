@@ -102,15 +102,15 @@ make stats-csv        # exporta todos los eventos a events.csv
 
 ## Uso como CLI (`packages/cli`)
 
-`ghostfile` corre en tu máquina: no sube archivos ni usa la API, y nunca modifica los originales. Requiere Node 18.11+. Aún no está publicado en npm; desde el repositorio:
+`ghostfile` corre en tu máquina: no sube archivos ni usa la API, y nunca modifica los originales. Requiere Node 18.11+ y está en [npm](https://www.npmjs.com/package/ghostfile):
 
 ```bash
-cd packages/cli && npm ci
-
-node bin/ghostfile.js read ~/photo.jpg
-node bin/ghostfile.js clean ~/Photos --json
-node bin/ghostfile.js clean photo.jpg --keep author,description
+npx ghostfile read ~/photo.jpg
+npx ghostfile clean ~/Photos --json
+npx ghostfile clean photo.jpg --keep author,description
 ```
+
+Se publica solo: cada push a `main` que cambie el paquete sube una versión nueva si el CI pasa. El CLI y la web comparten reglas (`rules.json`) y un test de paridad comprueba que limpien igual.
 
 Más detalles, incluido el skill para agentes, en [packages/cli/README.md](packages/cli/README.md).
 

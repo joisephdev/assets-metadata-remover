@@ -38,7 +38,7 @@ jobs:
 
       - name: Lint core and API
         if: matrix.python-version == '3.12'
-        run: ruff check packages/core/src packages/core/tests apps/api/src apps/api/tests
+        run: ruff check packages/core/src packages/core/tests apps/api/src apps/api/tests tests
 
       - name: Verify package version is in sync
         if: matrix.python-version == '3.12'
@@ -170,3 +170,31 @@ jobs:
         run: |
           npm ci
           node --test
+
+  parity:
+    name: Parity · web core and npm CLI
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libimage-exiftool-perl ffmpeg
+
+      - name: Install both
+        run: |
+          pip install -e "packages/core[dev]"
+          npm ci --prefix packages/cli
+
+      - name: Compare behaviour
+        run: python -m pytest tests/parity -q

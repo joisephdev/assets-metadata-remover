@@ -3,18 +3,17 @@
 import shutil
 from pathlib import Path
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".webp", ".heic", ".heif", ".gif"}
-VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".wmv", ".flv", ".3gp"}
+from metadata_remover.rules import RULES
+
+IMAGE_EXTS = frozenset(RULES["imageExtensions"])
+VIDEO_EXTS = frozenset(RULES["videoExtensions"])
 
 
 # Defence in depth for ffmpeg/ffprobe on untrusted uploads: only local files, and
 # only the container demuxers behind the supported video extensions. This blocks
 # playlist-style inputs (HLS, DASH, concat) that can make ffmpeg read other files
 # or fetch URLs.
-FFMPEG_INPUT_GUARDS = (
-    "-protocol_whitelist", "file",
-    "-format_whitelist", "mov,matroska,avi,asf,flv",
-)
+FFMPEG_INPUT_GUARDS = tuple(RULES["ffmpegInputGuards"])
 
 
 def category_for_suffix(suffix):
